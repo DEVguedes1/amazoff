@@ -340,3 +340,55 @@ Adicionada a barra de busca em `gerenciamento.html` (`#admin-search-form`) para 
 
 #### `createLowStockControls(lowStockCount, threshold)`
 - **O que faz:** Monta na barra superior o checkbox `"Mostrar apenas estoque baixo (N)"` e o campo numérico do limite configurável (`<=`).
+
+---
+
+## Atualizações do Passo 11 (Testes de Aceitação dos Fluxos Web e Correções)
+
+### `frontend/js/store.js`
+
+#### `normalizeSearchText(value)`
+- **O que faz:** Normaliza textos de busca removendo acentos (`NFD`), espaços extras e diferenças de maiúsculas/minúsculas para permitir encontrar produtos com ou sem acentuação na vitrine.
+
+#### `parseValidPrice(value)` e `parseValidStock(value)` *(refinamento de borda)*
+- **O que faz:** Rejeita explicitamente entradas vazias (`""`), `null`, booleanos e arrays antes da coerção numérica, além de exigir que o preço arredondado em duas casas decimais seja maior que zero (`>= 0,01`).
+
+#### `ProductStore.prototype._loadThresholdFromStorage()` e `_saveThresholdToStorage()`
+- **O que faz:** Persiste e restaura o limite configurável de estoque baixo (`amazoff:lowStockThreshold:v1`) no `sessionStorage`, mantendo o valor configurado após F5 e entre `gerenciamento.html` e `index.html`.
+
+#### `ProductStore.prototype.reload()`
+- **O que faz:** Recarrega os produtos e o limite de estoque baixo a partir do `sessionStorage` ao retornar para uma página via cache de histórico do navegador (`bfcache` / `pageshow`).
+
+#### `ProductStore.prototype.create(productInput)` *(correção de atomicidade)*
+- **O que faz:** Valida todos os campos obrigatórios e numéricos (`nome`, `categoria`, `marca`, `preco`, `estoque`) antes de incrementar `_nextProductId`, evitando que tentativas inválidas de cadastro consumam códigos sequenciais em memória.
+
+---
+
+### `frontend/js/catalog.js`
+
+#### `resolveLowStockThreshold()`
+- **O que faz:** Obtém da store o limite de estoque baixo configurado pelo administrador, mantendo consistência entre os alertas de disponibilidade da vitrine e a tabela administrativa.
+
+#### `refreshFromSession()`
+- **O que faz:** Executa `store.reload()`, repopula categorias e re-renderiza os cards da vitrine quando a página é restaurada do `bfcache` (`pageshow`).
+
+---
+
+### `frontend/js/product-details.js`
+
+#### `resetReviewForm()`
+- **O que faz:** Limpa o texto de comentário, redefine a nota padrão (`5`) e esconde mensagens anteriores ao abrir outro produto ou fechar o modal (inclusive via tecla `Escape`).
+
+---
+
+### `frontend/js/product-form.js`
+
+#### `normalizeCategoryTerm(value)`
+- **O que faz:** Normaliza termos digitados no seletor de categorias removendo acentos para facilitar o filtro de categorias acentuadas (ex.: `eletronicos` encontra `Eletrônicos`), além de limpar o estado de edição ao fechar o `<dialog>` via `Escape`.
+
+---
+
+### `frontend/js/admin.js`
+
+#### `normalizeSearchTerm(value)` *(atualização)* e `refreshFromSession()`
+- **O que faz:** Torna a busca administrativa tolerante a ausência de acentos e recarrega o estado da sessão no evento `pageshow`, além de fechar o editor rápido de estoque caso o administrador acione criação ou edição completa.

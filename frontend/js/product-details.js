@@ -229,6 +229,12 @@
             createElement('p', 'product-card__availability is-' + availability.status, availability.label)
         );
 
+        if (availability.status === 'out') {
+            info.appendChild(
+                createElement('p', 'detail-out-notice', 'Produto sem estoque no momento — indisponível para pronta entrega.')
+            );
+        }
+
         const description = createElement(
             'p',
             'detail-description',
@@ -260,6 +266,19 @@
         return product;
     }
 
+    // Reseta os campos de nota, comentário e feedback do formulário de avaliação no modal.
+    function resetReviewForm() {
+        const scoreEl = getElement('review-score');
+        if (scoreEl) {
+            scoreEl.value = '5';
+        }
+        const commentEl = getElement('review-comment');
+        if (commentEl) {
+            commentEl.value = '';
+        }
+        setFormFeedback(null, '');
+    }
+
     function open(productId) {
         const product = renderProductDetails(productId);
         if (!product) {
@@ -267,7 +286,7 @@
         }
 
         currentProductId = product.id;
-        setFormFeedback(null, '');
+        resetReviewForm();
 
         const dialog = getElement('product-detail-dialog');
         if (dialog) {
@@ -298,7 +317,7 @@
             }
         }
         currentProductId = null;
-        setFormFeedback(null, '');
+        resetReviewForm();
     }
 
     function handleReviewSubmit(event) {
@@ -368,6 +387,11 @@
                     close();
                 }
             });
+
+            dialog.addEventListener('close', function () {
+                currentProductId = null;
+                resetReviewForm();
+            });
         }
 
         const reviewForm = getElement('product-review-form');
@@ -389,6 +413,7 @@
         formatDate: formatDate,
         formatRating: formatRating,
         renderProductDetails: renderProductDetails,
+        resetReviewForm: resetReviewForm,
         handleReviewSubmit: handleReviewSubmit,
         open: open,
         close: close,

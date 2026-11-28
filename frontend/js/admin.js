@@ -92,9 +92,16 @@
         return true;
     }
 
-    // Normaliza um termo de busca removendo espaços extras e convertendo para minúsculas.
+    // Normaliza um termo de busca removendo acentos, espaços extras e convertendo para minúsculas.
     function normalizeSearchTerm(value) {
-        return typeof value === 'string' ? value.trim().toLowerCase() : '';
+        if (typeof value !== 'string') {
+            return '';
+        }
+        return value
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
     }
 
     // Verifica se há uma pesquisa textual ativa na página de gerenciamento.
@@ -121,8 +128,8 @@
         const field = activeState.field || 'todos';
         const idTerm = term.replace(/^#/, '');
         const matchesId = idTerm.length > 0 && String(product.id) === idTerm;
-        const matchesName = typeof product.nome === 'string' && product.nome.toLowerCase().indexOf(term) !== -1;
-        const matchesCategory = typeof product.categoria === 'string' && product.categoria.toLowerCase().indexOf(term) !== -1;
+        const matchesName = typeof product.nome === 'string' && normalizeSearchTerm(product.nome).indexOf(term) !== -1;
+        const matchesCategory = typeof product.categoria === 'string' && normalizeSearchTerm(product.categoria).indexOf(term) !== -1;
 
         if (field === 'id') {
             return matchesId;
@@ -641,6 +648,11 @@
             return true;
         }
 
+        if ((action === 'create' || action === 'edit') && editingStockProductId !== null) {
+            editingStockProductId = null;
+            render();
+        }
+
         const handledByListener = dispatchAdminAction(action, productId);
         if (handledByListener) {
             return true;
@@ -734,6 +746,14 @@
         target.appendChild(createProductsTable(items));
     }
 
+    // Recarrega o estado salvo na sessão ao retornar à página administrativa pelo histórico (bfcache).
+    function refreshFromSession() {
+        if (namespace.store && typeof namespace.store.reload === 'function') {
+            namespace.store.reload();
+        }
+        render();
+    }
+
     // Vincula eventos de clique, teclado, estoque baixo e pesquisa na página administrativa.
     function bindEvents() {
         const adminRoot = getElement('admin-root');
@@ -810,6 +830,14 @@
                 });
             });
         }
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pageshow', function (event) {
+                if (event && event.persisted) {
+                    refreshFromSession();
+                }
+            });
+        }
     }
 
     // Inicializa os eventos e renderiza a tabela administrativa pela primeira vez.
@@ -859,6 +887,7 @@
         resetAllFilters: resetAllFilters,
         createStockStatusBadge: createStockStatusBadge,
         createLowStockControls: createLowStockControls,
+        refreshFromSession: refreshFromSession,
         render: render,
         bindEvents: bindEvents,
         init: init

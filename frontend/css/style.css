@@ -432,6 +432,7 @@ a:hover {
 }
 
 .product-card__media {
+    position: relative;
     width: 100%;
     aspect-ratio: 4 / 3;
     background-color: #F7FAFA;
@@ -440,6 +441,23 @@ a:hover {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+.product-card--out .product-card__img {
+    opacity: 0.65;
+}
+
+.product-card__out-badge {
+    position: absolute;
+    top: var(--amz-space-sm);
+    right: var(--amz-space-sm);
+    background-color: var(--amz-error);
+    color: var(--amz-page);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 14px;
+    padding: 3px 7px;
+    border-radius: var(--amz-radius-sm);
 }
 
 .product-card__img {
@@ -846,6 +864,17 @@ dialog.product-detail-dialog::backdrop {
     font-weight: 400;
     line-height: 34px;
     color: var(--amz-ink);
+}
+
+.detail-out-notice {
+    margin: 0;
+    padding: var(--amz-space-sm) var(--amz-space-md);
+    border: 1px solid #F5C2C0;
+    border-left: 4px solid var(--amz-error);
+    background-color: #FDF2F2;
+    color: var(--amz-error);
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .detail-description {

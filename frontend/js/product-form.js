@@ -57,6 +57,15 @@
         return namespace.store.getCategories();
     }
 
+    // Normaliza termos de categoria removendo acentos, espaços extras e diferenças de caixa.
+    function normalizeCategoryTerm(value) {
+        return String(value || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
     // Filtra e renderiza as opções do dropdown customizado de categorias do formulário.
     function renderCategoryOptions(categories, filter = '') {
         const categoryInput = getElement('product-category');
@@ -66,9 +75,9 @@
         }
 
         const source = Array.isArray(categories) ? categories : [];
-        const term = String(filter || '').trim().toLowerCase();
+        const term = normalizeCategoryTerm(filter);
         const filtered = source.filter(function (cat) {
-            return String(cat).toLowerCase().indexOf(term) !== -1;
+            return normalizeCategoryTerm(cat).indexOf(term) !== -1;
         });
 
         clearElement(categoryDropdown);
@@ -175,7 +184,8 @@
         }
 
         const preco = precoRaw === '' ? NaN : Number(precoRaw);
-        if (!Number.isFinite(preco) || preco <= 0) {
+        const roundedPreco = Math.round(preco * 100) / 100;
+        if (!Number.isFinite(preco) || roundedPreco <= 0) {
             errors.preco = 'Informe um preço válido maior que zero.';
         }
 
@@ -192,7 +202,7 @@
                 nome: nome,
                 marca: marca,
                 categoria: categoria,
-                preco: valid ? Math.round(preco * 100) / 100 : preco,
+                preco: valid ? roundedPreco : preco,
                 estoque: estoque,
                 imagem: imagem,
                 descricao: descricao
@@ -451,6 +461,15 @@
                 if (closeBtn) {
                     close();
                 }
+            });
+
+            dialog.addEventListener('close', function () {
+                editingProductId = null;
+                const categoryDropdown = getElement('product-category-dropdown');
+                if (categoryDropdown) {
+                    categoryDropdown.hidden = true;
+                }
+                clearFieldErrors();
             });
         }
 

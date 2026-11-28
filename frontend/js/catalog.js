@@ -23,6 +23,14 @@
         return 'R$ ' + safeValue.toFixed(2).replace('.', ',');
     }
 
+    // Consulta o limite de estoque baixo configurado na store com fallback para 5.
+    function resolveLowStockThreshold() {
+        if (namespace.store && typeof namespace.store.getLowStockThreshold === 'function') {
+            return namespace.store.getLowStockThreshold();
+        }
+        return LOW_STOCK_THRESHOLD;
+    }
+
     function getAvailabilityMeta(estoque) {
         const numericStock = Number(estoque);
         if (!Number.isFinite(numericStock) || numericStock <= 0) {
@@ -31,7 +39,8 @@
                 label: 'Indisponível'
             };
         }
-        if (numericStock <= LOW_STOCK_THRESHOLD) {
+        const threshold = resolveLowStockThreshold();
+        if (numericStock <= threshold) {
             return {
                 status: 'low',
                 label: 'Últimas unidades (' + numericStock + ' un.)'
@@ -230,12 +239,22 @@
     }
 
     function createProductCard(product) {
-        const card = createElement('article', 'surface-card product-card');
+        const availability = getAvailabilityMeta(product ? product.estoque : 0);
+        const cardClass = availability.status === 'out'
+            ? 'surface-card product-card product-card--out'
+            : 'surface-card product-card';
+        const card = createElement('article', cardClass);
         if (product && product.id !== undefined && product.id !== null) {
             card.setAttribute('data-product-id', String(product.id));
         }
+        if (availability.status === 'out') {
+            card.setAttribute('data-out-of-stock', 'true');
+        }
 
         const media = createMediaElement(product);
+        if (availability.status === 'out') {
+            media.appendChild(createElement('span', 'product-card__out-badge', 'Esgotado'));
+        }
         const body = createElement('div', 'product-card__body');
 
         const meta = createElement('div', 'product-card__meta');
@@ -255,7 +274,6 @@
         const ratingEl = createRatingElement(product);
         const price = createElement('p', 'product-card__price', formatPrice(product ? product.preco : 0));
 
-        const availability = getAvailabilityMeta(product ? product.estoque : 0);
         const availabilityEl = createElement(
             'p',
             'product-card__availability is-' + availability.status,
@@ -375,6 +393,15 @@
         target.appendChild(grid);
     }
 
+    // Recarrega os dados da sessão ao retornar à vitrine pelo histórico do navegador (bfcache).
+    function refreshFromSession() {
+        if (namespace.store && typeof namespace.store.reload === 'function') {
+            namespace.store.reload();
+        }
+        populateCategories();
+        render();
+    }
+
     function bindEvents() {
         const searchInput = getElement('catalog-search-input');
         if (searchInput) {
@@ -434,6 +461,14 @@
                 }
             });
         }
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pageshow', function (event) {
+                if (event && event.persisted) {
+                    refreshFromSession();
+                }
+            });
+        }
     }
 
     function init() {
@@ -458,6 +493,8 @@
         syncFilterControls: syncFilterControls,
         setFilters: setFilters,
         clearFilters: clearFilters,
+        resolveLowStockThreshold: resolveLowStockThreshold,
+        refreshFromSession: refreshFromSession,
         render: render,
         init: init
     };

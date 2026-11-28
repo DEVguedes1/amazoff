@@ -3,6 +3,7 @@
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     const STORAGE_KEY = 'amazoff:products:v1';
+    const THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v1';
     const DEFAULT_LOW_STOCK_THRESHOLD = 5;
     let dataModule = namespace.data;
 
@@ -54,18 +55,43 @@
         return value.trim();
     }
 
-    // Valida que o preço é um número finito estritamente positivo com até 2 casas decimais.
-    function parseValidPrice(value) {
-        const numeric = Number(value);
-        if (!Number.isFinite(numeric) || numeric <= 0) {
-            throw createDomainError('VALIDATION_ERROR', 'Preço deve ser um número maior que zero.');
+    // Normaliza textos de busca removendo acentos, espaços extras e diferenças de caixa.
+    function normalizeSearchText(value) {
+        if (typeof value !== 'string') {
+            return '';
         }
-        return Math.round(numeric * 100) / 100;
+        return value
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
     }
 
-    // Valida que a quantidade em estoque é um número inteiro maior ou igual a zero.
+    // Valida que o preço é um número finito estritamente positivo (>= 0,01) com até 2 casas decimais.
+    function parseValidPrice(value) {
+        if (value === undefined || value === null || typeof value === 'boolean' || Array.isArray(value)) {
+            throw createDomainError('VALIDATION_ERROR', 'Preço deve ser um número maior que zero.');
+        }
+        if (typeof value === 'string' && value.trim().length === 0) {
+            throw createDomainError('VALIDATION_ERROR', 'Preço deve ser um número maior que zero.');
+        }
+        const numeric = Number(typeof value === 'string' ? value.trim().replace(',', '.') : value);
+        const rounded = Math.round(numeric * 100) / 100;
+        if (!Number.isFinite(numeric) || rounded <= 0) {
+            throw createDomainError('VALIDATION_ERROR', 'Preço deve ser um número maior que zero.');
+        }
+        return rounded;
+    }
+
+    // Valida que a quantidade em estoque é um número inteiro explícito maior ou igual a zero.
     function parseValidStock(value) {
-        const numeric = Number(value);
+        if (value === undefined || value === null || typeof value === 'boolean' || Array.isArray(value)) {
+            throw createDomainError('VALIDATION_ERROR', 'Estoque deve ser um número inteiro maior ou igual a zero.');
+        }
+        if (typeof value === 'string' && value.trim().length === 0) {
+            throw createDomainError('VALIDATION_ERROR', 'Estoque deve ser um número inteiro maior ou igual a zero.');
+        }
+        const numeric = Number(typeof value === 'string' ? value.trim() : value);
         if (!Number.isInteger(numeric) || numeric < 0) {
             throw createDomainError('VALIDATION_ERROR', 'Estoque deve ser um número inteiro maior ou igual a zero.');
         }
@@ -115,11 +141,58 @@
             }
 
             this._products = source.map(cloneProduct);
-            this.lowStockThreshold = Number.isInteger(config.lowStockThreshold) && config.lowStockThreshold >= 0
-                ? config.lowStockThreshold
-                : DEFAULT_LOW_STOCK_THRESHOLD;
+            if (Number.isInteger(config.lowStockThreshold) && config.lowStockThreshold >= 0) {
+                this.lowStockThreshold = config.lowStockThreshold;
+            } else {
+                const storedThreshold = this._loadThresholdFromStorage();
+                this.lowStockThreshold = storedThreshold !== null ? storedThreshold : DEFAULT_LOW_STOCK_THRESHOLD;
+            }
             this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
+        }
+
+        // Carrega o limite de estoque baixo salvo na sessão, retornando null quando ausente ou inválido.
+        _loadThresholdFromStorage() {
+            if (!this._storage || typeof this._storage.getItem !== 'function') {
+                return null;
+            }
+            try {
+                const raw = this._storage.getItem(THRESHOLD_STORAGE_KEY);
+                if (raw === null || raw === undefined || String(raw).trim() === '') {
+                    return null;
+                }
+                const parsed = Number(String(raw).trim());
+                return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        // Persiste o limite configurável de estoque baixo no sessionStorage da sessão atual.
+        _saveThresholdToStorage() {
+            if (!this._storage || typeof this._storage.setItem !== 'function') {
+                return;
+            }
+            try {
+                this._storage.setItem(THRESHOLD_STORAGE_KEY, String(this.lowStockThreshold));
+            } catch (err) {
+                // Ignora falhas de quota ou restrição de storage
+            }
+        }
+
+        // Recarrega produtos e limite de estoque baixo a partir do sessionStorage (suporte a bfcache).
+        reload() {
+            const storedProducts = this._loadFromStorage();
+            if (storedProducts !== null) {
+                this._products = storedProducts.map(cloneProduct);
+                this._nextProductId = this._computeNextProductId();
+                this._nextReviewId = this._computeNextReviewId();
+            }
+            const storedThreshold = this._loadThresholdFromStorage();
+            if (storedThreshold !== null) {
+                this.lowStockThreshold = storedThreshold;
+            }
+            return this.getAll();
         }
 
         // Carrega os produtos persistidos na sessão do navegador, validando sua integridade.
@@ -198,13 +271,13 @@
 
         list(filters) {
             const opts = filters || {};
-            const search = typeof opts.search === 'string' ? opts.search.trim().toLowerCase() : '';
+            const search = normalizeSearchText(opts.search);
             const categoria = typeof opts.categoria === 'string' ? opts.categoria.trim() : '';
             const ignoreCategory = !categoria || categoria.toLowerCase() === 'todas';
 
             return this._products
                 .filter(function (product) {
-                    if (search && product.nome.toLowerCase().indexOf(search) === -1) {
+                    if (search && normalizeSearchText(product.nome).indexOf(search) === -1) {
                         return false;
                     }
                     if (!ignoreCategory && product.categoria !== categoria) {
@@ -308,6 +381,14 @@
                 throw createDomainError('VALIDATION_ERROR', 'Dados do produto são obrigatórios.');
             }
 
+            const nome = normalizeRequiredText(productInput.nome, 'Nome do produto');
+            const categoria = normalizeRequiredText(productInput.categoria, 'Categoria');
+            const marca = normalizeRequiredText(productInput.marca, 'Marca');
+            const preco = parseValidPrice(productInput.preco);
+            const estoque = parseValidStock(productInput.estoque);
+            const descricao = typeof productInput.descricao === 'string' ? productInput.descricao.trim() : '';
+            const imagem = typeof productInput.imagem === 'string' ? productInput.imagem.trim() : '';
+
             let resolvedId;
             if (productInput.id !== undefined && productInput.id !== null && productInput.id !== '') {
                 resolvedId = parsePositiveId(productInput.id);
@@ -323,14 +404,6 @@
             } else {
                 resolvedId = this._nextProductId++;
             }
-
-            const nome = normalizeRequiredText(productInput.nome, 'Nome do produto');
-            const categoria = normalizeRequiredText(productInput.categoria, 'Categoria');
-            const marca = normalizeRequiredText(productInput.marca, 'Marca');
-            const preco = parseValidPrice(productInput.preco);
-            const estoque = parseValidStock(productInput.estoque);
-            const descricao = typeof productInput.descricao === 'string' ? productInput.descricao.trim() : '';
-            const imagem = typeof productInput.imagem === 'string' ? productInput.imagem.trim() : '';
 
             const newProduct = {
                 id: resolvedId,
@@ -431,6 +504,7 @@
         setLowStockThreshold(threshold) {
             const validThreshold = parseValidStock(threshold);
             this.lowStockThreshold = validThreshold;
+            this._saveThresholdToStorage();
             return this.lowStockThreshold;
         }
 
