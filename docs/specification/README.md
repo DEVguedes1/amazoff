@@ -112,7 +112,7 @@ As cardinalidades representam zero ou muitos no lado dependente. Endereco perten
 
 ## 6. Classes/entidades, atributos e responsabilidades
 
-`Produto.id` é o identificador único usado em todas as disciplinas. Em ED, “código do produto” significa esse mesmo `id`, nunca um segundo atributo. O tipo lógico é texto; formato, geração e normalização ainda dependem da decisão registrada em P-02. A recomendação para o domínio BD é que o identificador não seja alterado após a criação. Os tipos abaixo são contratos lógicos e não obrigam compartilhar a mesma classe entre JavaScript e Java.
+`Produto.id` é o identificador único usado em todas as disciplinas. Em ED, “código do produto” significa esse mesmo `id`, nunca um segundo atributo. Em ED, o [contrato da chave](../structures/README.md#ed-001--contrato-da-chave-do-produto) define UUID v7 textual, normalização e comparação. P-02 acompanha eventual integração com IDs externos. A recomendação para o domínio BD é que o identificador não seja alterado após a criação. Os tipos abaixo são contratos lógicos e não obrigam compartilhar a mesma classe entre JavaScript e Java.
 
 | Classe/entidade | Módulo | Atributos e tipos lógicos | Relações e invariantes |
 |---|---|---|---|
@@ -127,7 +127,7 @@ As cardinalidades representam zero ou muitos no lado dependente. Endereco perten
 | TreeNode | ED | `produto: Produto`; `esquerdo: TreeNode?`; `direito: TreeNode?` | Ordenação estrita por `Produto.id`; nenhum nó duplicado pelo mesmo id. |
 | BinarySearchTree | ED | `raiz: TreeNode?`; `tamanho: Integer` | Implementação própria, sem balanceamento automático requerido. |
 | HashEntry / Bucket | ED | `id: Produto.id`; `produto: Produto`; `proximo: HashEntry?` | Encadeamento separado; chave exatamente igual ao `Produto.id`. |
-| ProductHashTable | ED | `buckets: Bucket[]`; `capacity: Integer`; `size: Integer`; `loadFactor: Decimal` | Implementação própria; função hash determinística; crescimento/limite de carga é decisão a fixar antes da codificação. |
+| ProductHashTable | ED | `buckets: Bucket[]`; `capacity: Integer`; `size: Integer`; `loadFactor: Decimal` | Implementação própria; função hash determinística; crescimento e limite de carga são definidos em [ED-002](../structures/README.md#ed-002--dimensionamento-e-colisões). |
 | EstoqueManager | ED | referências a `BinarySearchTree` e `ProductHashTable`; `limiteEstoqueBaixo: Integer` | Coordena operações; nenhuma mudança parcial silenciosa entre índices. |
 
 #### Divergências conhecidas nos modelos Java
@@ -145,7 +145,7 @@ Esta tarefa atualiza somente a modelagem documental. As classes existentes em `a
 | `EventoMetricaProduto` | Armazena objeto `Produto`; `quantidade` não distingue unidades da contagem de ações; `inicioJanela` não define idempotência. | Usar `produtoId`, `operacaoId`, `ocorridoEm`, `tipo` e `quantidadeUnidades` separado. |
 | `MetricaDiariaProduto` | Guarda objeto `Produto`; usa `dataUTC`, `vizualizacoes`, `AddCarrinhos`, `removeCarrinhos`; não explicita chave composta lógica. | Usar `produtoId`, `diaUtc`, `visualizacoes`, `adicoesCarrinho`, `remocoesCarrinho`; chave lógica produto + dia. |
 
-Essas são divergências documentadas, não alterações de código desta tarefa. A escolha do tipo técnico e da geração de IDs continua em P-02.
+Essas são divergências documentadas, não alterações de código desta tarefa. O formato e a geração da chave em ED estão documentados no contrato ED-001.
 
 ### 6.1 Operações e assinaturas conceituais — Tecnologias Web
 
@@ -180,7 +180,7 @@ Essas são divergências documentadas, não alterações de código desta tarefa
 | `GerenciadorEstoque.listarPorCodigo()` | — → Produto[] | Usa percurso em ordem da árvore. |
 | `GerenciadorEstoque.listarEstoqueBaixo()` | — → Produto[] | Quantidade abaixo/igual ao limite conforme semântica a aprovar; valor do limite pendente. |
 
-`h` é altura da ABB. Em ABB convencional, busca/inserção/remoção são O(log n) quando altura proporcional a log n e O(n) no pior caso degenerado. Hash tem O(1) esperado sob distribuição adequada e O(n) pior caso. A documentação da disciplina não fixa política de balanceamento, função hash ou redimensionamento; o grupo deve aprovar esses parâmetros antes da implementação.
+`h` é altura da ABB. Em ABB convencional, busca/inserção/remoção são O(log n) quando altura proporcional a log n e O(n) no pior caso degenerado. Hash tem O(1) esperado sob distribuição adequada e O(n) pior caso. A ABB do projeto é convencional. A função hash e a política de redimensionamento seguem ED-002.
 
 Menus mínimos recomendados: clientes (cadastrar, atualizar, consultar); produtos (cadastrar, consultar, atualizar, buscar por categoria, disponibilidade e avaliações); carrinho (criar, consultar, adicionar, remover, alterar quantidade e expirar); métricas (registrar evento, consultar agregado diário e agregar janela). Estes são casos de uso conceituais, não componentes implementados nesta tarefa.
 
@@ -333,7 +333,7 @@ Os módulos são entregas acadêmicas distintas. A figura de bancos é proposta;
 | ID | Pendência | Por que importa | Responsável pela decisão |
 |---|---|---|---|
 | P-01 | Conferir as transcrições nos dois arquivos oficiais anexos e arquivá-los/referenciá-los no projeto, respeitando direitos e organização da equipe. | Proveniência/versão dos requisitos. | Equipe/professores |
-| P-02 | Definir formato, geração e normalização de `Produto.id` e mapeamento de identificadores externos; a recomendação de imutabilidade está registrada, mas requer confirmação da equipe. | Comparação ordenada na ABB e hash estável; referências entre disciplinas. | Equipe/professor ED |
+| P-02 | Validar como mapear identificadores externos caso exista integração entre disciplinas. O [contrato da chave em ED](../structures/README.md#ed-001--contrato-da-chave-do-produto) já define formato, geração, normalização e imutabilidade. | Preservar a chave do produto nas referências externas. | Equipe/professor ED |
 | P-03 | Definir limiar e semântica de “estoque baixo” e política de atualização (saldo absoluto/delta). | ED-03/06 e interpretação de estoque. | Professor ED/equipe |
 | P-04 | Definir escala, validação, arredondamento e política de edição/duplicidade de avaliações. | Regras de avaliação para TW/BD. | Professor Web/equipe |
 | P-05 | Aprovar ou alterar a recomendação de renovar TTL de 48h após alteração bem-sucedida; confirmar se carrinhos expirados serão marcados ou removidos. | Determina expiração, concorrência e retenção física. | Professor BD/equipe |
