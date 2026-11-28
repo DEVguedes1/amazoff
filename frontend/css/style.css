@@ -1162,6 +1162,38 @@ dialog.product-detail-dialog::backdrop {
     font-size: 13px;
 }
 
+.stock-inline-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--amz-space-xs);
+}
+
+.stock-inline-editor__stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--amz-space-xs);
+}
+
+.stock-inline-editor__step-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: var(--amz-radius-sm);
+    flex-shrink: 0;
+}
+
+.stock-inline-editor__input {
+    width: 72px;
+    padding: 4px 6px;
+    text-align: center;
+}
+
+.stock-inline-editor__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--amz-space-xs);
+}
+
 .admin-empty {
     padding: var(--amz-space-xl);
 }

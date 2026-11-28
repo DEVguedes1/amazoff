@@ -4,6 +4,7 @@
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     let initialized = false;
     let lastFeedback = null;
+    let editingStockProductId = null;
     const searchState = {
         query: '',
         field: 'todos'
@@ -219,6 +220,136 @@
         return btn;
     }
 
+    // Retorna o código do produto atualmente com o editor rápido de estoque aberto ou null.
+    function getEditingStockProductId() {
+        return editingStockProductId;
+    }
+
+    // Abre o controle rápido de edição de estoque na linha do produto selecionado.
+    function openStockEditor(productId) {
+        if (!namespace.store || typeof namespace.store.getById !== 'function') {
+            return false;
+        }
+        const product = namespace.store.getById(productId);
+        if (!product) {
+            setFeedback('error', 'Produto não encontrado para ajuste de estoque.');
+            return false;
+        }
+        editingStockProductId = product.id;
+        render();
+        return true;
+    }
+
+    // Fecha o controle rápido de estoque inline sem alterar a quantidade armazenada.
+    function cancelStockEditor() {
+        editingStockProductId = null;
+        render();
+    }
+
+    // Ajusta em +1 ou -1 o valor digitado no input rápido de estoque respeitando o mínimo zero.
+    function handleStockStep(productId, delta) {
+        const input = getElement('stock-input-' + productId);
+        if (!input) {
+            return false;
+        }
+        const current = Number(String(input.value || '').trim());
+        const base = Number.isFinite(current) && current >= 0 ? Math.trunc(current) : 0;
+        const next = Math.max(0, base + Number(delta || 0));
+        input.value = String(next);
+        if (input.classList) {
+            input.classList.remove('is-invalid');
+        }
+        return true;
+    }
+
+    // Valida e salva a nova quantidade em estoque do produto diretamente pela tabela administrativa.
+    function handleStockSave(productId, explicitValue) {
+        if (!namespace.store || typeof namespace.store.updateStock !== 'function') {
+            setFeedback('error', 'Serviço de armazenamento indisponível.');
+            return false;
+        }
+
+        const input = getElement('stock-input-' + productId);
+        const rawValue = explicitValue !== undefined
+            ? String(explicitValue).trim()
+            : (input ? String(input.value || '').trim() : '');
+
+        const numericStock = rawValue === '' ? NaN : Number(rawValue);
+        if (!Number.isInteger(numericStock) || numericStock < 0) {
+            if (input && input.classList) {
+                input.classList.add('is-invalid');
+            }
+            setFeedback('error', 'Informe uma quantidade inteira de estoque maior ou igual a zero.');
+            return false;
+        }
+
+        let updatedProduct;
+        try {
+            updatedProduct = namespace.store.updateStock(productId, numericStock);
+        } catch (err) {
+            setFeedback('error', err && err.message ? err.message : 'Não foi possível atualizar o estoque.');
+            return false;
+        }
+
+        editingStockProductId = null;
+        setFeedback('success', 'Estoque de "' + updatedProduct.nome + '" (#' + updatedProduct.id + ') atualizado para ' + updatedProduct.estoque + ' un.');
+        render();
+        return true;
+    }
+
+    // Cria a célula da tabela com controles rápidos (-/+, input, Salvar e Cancelar) para estoque.
+    function createStockEditorCell(product) {
+        const cell = createElement('td', 'admin-table__cell admin-table__stock');
+        const editor = createElement('div', 'stock-inline-editor');
+
+        const stepper = createElement('div', 'stock-inline-editor__stepper');
+        const minusBtn = createElement('button', 'btn btn--secondary stock-inline-editor__step-btn', '-');
+        minusBtn.type = 'button';
+        minusBtn.setAttribute('aria-label', 'Diminuir estoque de ' + product.nome);
+        minusBtn.setAttribute('data-admin-action', 'stock-step');
+        minusBtn.setAttribute('data-product-id', String(product.id));
+        minusBtn.setAttribute('data-step', '-1');
+
+        const input = createElement('input', 'form-input stock-inline-editor__input');
+        input.id = 'stock-input-' + product.id;
+        input.type = 'number';
+        input.min = '0';
+        input.step = '1';
+        input.value = String(product.estoque);
+        input.setAttribute('aria-label', 'Quantidade em estoque de ' + product.nome);
+        input.setAttribute('data-stock-input', String(product.id));
+
+        const plusBtn = createElement('button', 'btn btn--secondary stock-inline-editor__step-btn', '+');
+        plusBtn.type = 'button';
+        plusBtn.setAttribute('aria-label', 'Aumentar estoque de ' + product.nome);
+        plusBtn.setAttribute('data-admin-action', 'stock-step');
+        plusBtn.setAttribute('data-product-id', String(product.id));
+        plusBtn.setAttribute('data-step', '1');
+
+        stepper.appendChild(minusBtn);
+        stepper.appendChild(input);
+        stepper.appendChild(plusBtn);
+
+        const controls = createElement('div', 'stock-inline-editor__controls');
+        const saveBtn = createElement('button', 'btn btn--buy admin-action-btn', 'Salvar');
+        saveBtn.type = 'button';
+        saveBtn.setAttribute('data-admin-action', 'stock-save');
+        saveBtn.setAttribute('data-product-id', String(product.id));
+
+        const cancelBtn = createElement('button', 'btn btn--secondary admin-action-btn', 'Cancelar');
+        cancelBtn.type = 'button';
+        cancelBtn.setAttribute('data-admin-action', 'stock-cancel');
+        cancelBtn.setAttribute('data-product-id', String(product.id));
+
+        controls.appendChild(saveBtn);
+        controls.appendChild(cancelBtn);
+
+        editor.appendChild(stepper);
+        editor.appendChild(controls);
+        cell.appendChild(editor);
+        return cell;
+    }
+
     // Monta uma linha da tabela administrativa com dados do produto e botões de ação.
     function createProductRow(product) {
         const row = createElement('tr', 'admin-table__row');
@@ -235,10 +366,15 @@
         const categoryCell = createElement('td', 'admin-table__cell', product.categoria || '—');
         const priceCell = createElement('td', 'admin-table__cell admin-table__price', formatPrice(product.preco));
 
-        const stockClass = product.estoque === 0
-            ? 'admin-table__cell admin-table__stock admin-stock-out'
-            : 'admin-table__cell admin-table__stock';
-        const stockCell = createElement('td', stockClass, product.estoque + ' un.');
+        let stockCell;
+        if (editingStockProductId === product.id) {
+            stockCell = createStockEditorCell(product);
+        } else {
+            const stockClass = product.estoque === 0
+                ? 'admin-table__cell admin-table__stock admin-stock-out'
+                : 'admin-table__cell admin-table__stock';
+            stockCell = createElement('td', stockClass, product.estoque + ' un.');
+        }
 
         const actionsCell = createElement('td', 'admin-table__cell admin-table__actions');
         const actionsGroup = createElement('div', 'admin-actions');
@@ -335,6 +471,10 @@
             }
         }
 
+        if (editingStockProductId === product.id) {
+            editingStockProductId = null;
+        }
+
         setFeedback('success', 'Produto "' + product.nome + '" (#' + product.id + ') excluído com sucesso.');
         render();
         return true;
@@ -348,13 +488,27 @@
     }
 
     // Roteia as ações da tabela administrativa (criar, editar, estoque, excluir e limpar busca).
-    function handleAction(action, productId) {
+    function handleAction(action, productId, triggerEl) {
         if (action === 'clear-search') {
             clearSearch();
             return true;
         }
         if (action === 'delete') {
             return handleDelete(productId);
+        }
+        if (action === 'stock') {
+            return openStockEditor(productId);
+        }
+        if (action === 'stock-step') {
+            const stepDelta = triggerEl ? Number(triggerEl.getAttribute('data-step')) : 0;
+            return handleStockStep(productId, stepDelta);
+        }
+        if (action === 'stock-save') {
+            return handleStockSave(productId);
+        }
+        if (action === 'stock-cancel') {
+            cancelStockEditor();
+            return true;
         }
 
         const handledByListener = dispatchAdminAction(action, productId);
@@ -368,10 +522,6 @@
         }
         if (action === 'edit') {
             notifyUpcomingFeature('funcionalidade de edição ainda não implementada.');
-            return true;
-        }
-        if (action === 'stock') {
-            notifyUpcomingFeature('funcionalidade de estoque ainda não implementada.');
             return true;
         }
 
@@ -450,7 +600,23 @@
                 }
                 const action = actionTrigger.getAttribute('data-admin-action');
                 const productId = actionTrigger.getAttribute('data-product-id');
-                handleAction(action, productId);
+                handleAction(action, productId, actionTrigger);
+            });
+
+            adminRoot.addEventListener('keydown', function (event) {
+                const stockInput = event.target && typeof event.target.closest === 'function'
+                    ? event.target.closest('[data-stock-input]')
+                    : null;
+                if (!stockInput) {
+                    return;
+                }
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    handleStockSave(stockInput.getAttribute('data-stock-input'));
+                } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    cancelStockEditor();
+                }
             });
         }
 
@@ -505,6 +671,12 @@
         notifyUpcomingFeature: notifyUpcomingFeature,
         handleDelete: handleDelete,
         handleAction: handleAction,
+        getEditingStockProductId: getEditingStockProductId,
+        openStockEditor: openStockEditor,
+        cancelStockEditor: cancelStockEditor,
+        handleStockStep: handleStockStep,
+        handleStockSave: handleStockSave,
+        createStockEditorCell: createStockEditorCell,
         normalizeSearchTerm: normalizeSearchTerm,
         hasActiveSearch: hasActiveSearch,
         getSearchState: getSearchState,

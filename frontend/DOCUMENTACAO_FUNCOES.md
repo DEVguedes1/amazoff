@@ -265,3 +265,35 @@ Adicionada a barra de busca em `gerenciamento.html` (`#admin-search-form`) para 
 
 #### `handleSubmit(event)` *(atualização)*
 - **O que faz:** Após validar no DOM, decide entre chamar `store.update(editingProductId, values)` (no modo edição) ou `store.create(values)` (no modo cadastro), exibindo feedback correspondente e atualizando a tabela administrativa.
+
+---
+
+## Atualizações do Passo 9 (Atualização Rápida de Estoque)
+
+### `frontend/js/store.js`
+
+#### `ProductStore.prototype.updateStock(id, quantidade)`
+- **O que faz:** Atualiza exclusivamente a quantidade em estoque de um produto existente em memória.
+- **Como funciona:** Valida o `id` (lançando `NOT_FOUND` se ausente), valida a nova quantidade com `parseValidStock` (inteiro `>= 0`), atualiza `estoque`, persiste no `sessionStorage` via `_saveToStorage()` e retorna uma cópia clonada do produto.
+
+---
+
+### `frontend/js/admin.js`
+
+#### `getEditingStockProductId()`
+- **O que faz:** Retorna o `id` do produto cujo editor rápido de estoque está aberto na tabela, ou `null` caso nenhum esteja em edição.
+
+#### `openStockEditor(productId)`
+- **O que faz:** Localiza o produto na store, ativa o modo de edição rápida inline na respectiva linha da tabela e re-renderiza `#admin-root`.
+
+#### `cancelStockEditor()`
+- **O que faz:** Fecha o editor rápido de estoque sem alterar o saldo atual do produto.
+
+#### `handleStockStep(productId, delta)`
+- **O que faz:** Incrementa ou decrementa em `+1` ou `-1` o valor exibido no input rápido de estoque, respeitando o limite mínimo de `0`.
+
+#### `handleStockSave(productId, explicitValue)`
+- **O que faz:** Valida que o valor informado é um inteiro `>= 0`, chama `store.updateStock(productId, quantidade)`, fecha o editor inline, exibe mensagem de sucesso e atualiza a tabela.
+
+#### `createStockEditorCell(product)`
+- **O que faz:** Monta a célula `<td>` contendo os botões `-` e `+`, o input numérico e os botões `Salvar` e `Cancelar` para atualização rápida de estoque na linha.

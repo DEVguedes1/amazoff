@@ -398,6 +398,25 @@
             this._saveToStorage();
             return cloneProduct(updated);
         }
+
+        // Atualiza apenas a quantidade em estoque de um produto existente validando inteiro >= 0.
+        updateStock(id, quantidade) {
+            const numericId = parsePositiveId(id);
+            if (numericId === null) {
+                throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização de estoque.');
+            }
+            const index = this._products.findIndex(function (product) {
+                return product.id === numericId;
+            });
+            if (index === -1) {
+                throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização de estoque.');
+            }
+
+            const validStock = parseValidStock(quantidade);
+            this._products[index].estoque = validStock;
+            this._saveToStorage();
+            return cloneProduct(this._products[index]);
+        }
     }
 
     const storeInstance = new ProductStore();
