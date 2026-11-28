@@ -1,11 +1,12 @@
 package com.amazoff.amazoff_backend.model;
 
 public class Bucket {
-    private Long id;
+    private String id;
     private Produto produto;
     private HashEntrada proximo;
 
     public Bucket() {
+        this.id = produto.getId();
     }
 
     public Bucket(Produto produto, HashEntrada proximo) {
@@ -14,7 +15,7 @@ public class Bucket {
         this.proximo = proximo;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

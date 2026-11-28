@@ -1,54 +1,45 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.time.Instant;
+import java.util.Objects;
 
 public class Review {
-    private Long id;
-    private Produto produto;
+
+    private String id;
+    private String produtoId;
     private double nota;
     private String comentario;
     private Instant criadoEm;
 
     public Review() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
+        this.criadoEm = Instant.now();
     }
 
-    public Review(Produto produto, double nota, String comentario, Instant criadoEm) {
-        this.produto = produto;
+    public Review(String produtoId, double nota, String comentario) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
+        this.produtoId = Objects.requireNonNull(produtoId);
         this.nota = nota;
         this.comentario = comentario;
-        this.criadoEm = criadoEm;
+        this.criadoEm = Instant.now();
     }
 
-    public Long getId() {
-        return id;
+    public String getId() { return id; }
+
+    public String getProdutoId() { return produtoId; }
+    public void setProdutoId(String produtoId) {
+        this.produtoId = Objects.requireNonNull(produtoId);
     }
 
-    public Produto getProduto() {
-        return produto;
-    }
+    public double getNota() { return nota; }
+    public void setNota(double nota) { this.nota = nota; }
 
-    public void setProduto(Produto produto) {
-        this.produto = produto;
-    }
-
-    public double getNota() {
-        return nota;
-    }
-
-    public void setNota(double nota) {
-        this.nota = nota;
-    }
-
-    public String getComentario() {
-        return comentario;
-    }
-
+    public String getComentario() { return comentario; }
     public void setComentario(String comentario) {
         this.comentario = comentario;
     }
 
-    public Instant getCriadoEm() {
-        return criadoEm;
-    }
-
+    public Instant getCriadoEm() { return criadoEm; }
 }
