@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
     <script defer src="js/data.js"></script>
     <script defer src="js/store.js"></script>
+    <script defer src="js/catalog.js"></script>
     <script defer src="js/app.js"></script>
 </head>
 <body id="top">
@@ -67,12 +68,7 @@
                     </p>
                 </header>
 
-                <div id="catalog-root" class="surface-card view-placeholder">
-                    <h2 class="placeholder-title">Catálogo em construção</h2>
-                    <p class="placeholder-text">
-                        Esta área receberá a grade de produtos após a criação dos dados mock e da camada de leitura em memória.
-                    </p>
-                </div>
+                <div id="catalog-root" class="catalog-root" aria-live="polite"></div>
             </section>
 
             <section
