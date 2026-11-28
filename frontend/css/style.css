@@ -1166,6 +1166,17 @@ dialog.product-detail-dialog::backdrop {
     padding: var(--amz-space-xl);
 }
 
+.admin-empty__clear {
+    margin-top: var(--amz-space-md);
+}
+
+.admin-toolbar__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--amz-space-sm);
+    flex-wrap: wrap;
+}
+
 /* Modal e formulário de cadastro/edição de produto */
 dialog.product-form-dialog {
     width: min(640px, calc(100vw - 24px));
@@ -1256,6 +1267,44 @@ dialog.product-form-dialog::backdrop {
     border-top: 1px solid var(--amz-border);
 }
 
+.autocomplete-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.autocomplete-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 100;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    background-color: #1f242d;
+    border: 1px solid #3a4250;
+    border-radius: 6px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.autocomplete-list[hidden] {
+    display: none;
+}
+
+.autocomplete-list li {
+    padding: 8px 12px;
+    color: #f3f4f6;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.autocomplete-list li:hover,
+.autocomplete-list li:focus {
+    background-color: #323a48;
+}
+
 /* Rodapé no padrão Amazon */
 .site-footer {
     margin-top: auto;
@@ -1344,6 +1393,10 @@ dialog.product-form-dialog::backdrop {
 
     .admin-toolbar {
         align-items: stretch;
+    }
+
+    .admin-toolbar__actions {
+        width: 100%;
     }
 
     .admin-new-btn {

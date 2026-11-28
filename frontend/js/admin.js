@@ -4,6 +4,10 @@
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     let initialized = false;
     let lastFeedback = null;
+    const searchState = {
+        query: '',
+        field: 'todos'
+    };
 
     // Busca um elemento no DOM pelo id quando o documento estiver disponível.
     function getElement(id) {
@@ -86,20 +90,123 @@
         return true;
     }
 
-    // Monta a barra superior com a contagem de produtos e o botão de novo cadastro.
-    function createToolbar(totalProducts) {
+    // Normaliza um termo de busca removendo espaços extras e convertendo para minúsculas.
+    function normalizeSearchTerm(value) {
+        return typeof value === 'string' ? value.trim().toLowerCase() : '';
+    }
+
+    // Verifica se há uma pesquisa textual ativa na página de gerenciamento.
+    function hasActiveSearch() {
+        return normalizeSearchTerm(searchState.query).length > 0;
+    }
+
+    // Retorna uma cópia do estado atual de pesquisa (termo e critério selecionado).
+    function getSearchState() {
+        return {
+            query: searchState.query,
+            field: searchState.field
+        };
+    }
+
+    // Verifica se um produto atende ao critério de busca por ID, nome, categoria ou todos.
+    function matchesSearch(product, state) {
+        const activeState = state || searchState;
+        const term = normalizeSearchTerm(activeState.query);
+        if (!term) {
+            return true;
+        }
+
+        const field = activeState.field || 'todos';
+        const idTerm = term.replace(/^#/, '');
+        const matchesId = idTerm.length > 0 && String(product.id) === idTerm;
+        const matchesName = typeof product.nome === 'string' && product.nome.toLowerCase().indexOf(term) !== -1;
+        const matchesCategory = typeof product.categoria === 'string' && product.categoria.toLowerCase().indexOf(term) !== -1;
+
+        if (field === 'id') {
+            return matchesId;
+        }
+        if (field === 'nome') {
+            return matchesName;
+        }
+        if (field === 'categoria') {
+            return matchesCategory;
+        }
+        return matchesId || matchesName || matchesCategory;
+    }
+
+    // Filtra a lista de produtos de acordo com o critério e termo de pesquisa atuais.
+    function filterProducts(products) {
+        if (!Array.isArray(products)) {
+            return [];
+        }
+        if (!hasActiveSearch()) {
+            return products;
+        }
+        return products.filter(function (product) {
+            return matchesSearch(product, searchState);
+        });
+    }
+
+    // Sincroniza os valores do input e do seletor de critério com o estado de pesquisa.
+    function syncSearchControls() {
+        const searchInput = getElement('admin-search-input');
+        if (searchInput && searchInput.value !== searchState.query) {
+            searchInput.value = searchState.query;
+        }
+
+        const searchField = getElement('admin-search-field');
+        if (searchField && searchField.value !== searchState.field) {
+            searchField.value = searchState.field;
+        }
+    }
+
+    // Atualiza o termo ou critério de busca administrativa e re-renderiza a tabela.
+    function setSearch(partial) {
+        const next = partial || {};
+        if (Object.prototype.hasOwnProperty.call(next, 'query')) {
+            searchState.query = typeof next.query === 'string' ? next.query : '';
+        }
+        if (Object.prototype.hasOwnProperty.call(next, 'field')) {
+            const validFields = ['todos', 'id', 'nome', 'categoria'];
+            const candidate = typeof next.field === 'string' ? next.field.trim().toLowerCase() : 'todos';
+            searchState.field = validFields.indexOf(candidate) !== -1 ? candidate : 'todos';
+        }
+        syncSearchControls();
+        render();
+    }
+
+    // Limpa a pesquisa ativa na página de gerenciamento e restaura todos os produtos.
+    function clearSearch() {
+        searchState.query = '';
+        searchState.field = 'todos';
+        syncSearchControls();
+        render();
+    }
+
+    // Monta a barra superior com a contagem de produtos, botão de limpar busca e novo cadastro.
+    function createToolbar(visibleCount, totalCount) {
+        const total = totalCount === undefined ? visibleCount : totalCount;
         const toolbar = createElement('div', 'admin-toolbar');
-        const countText = totalProducts === 1
-            ? '1 produto cadastrado'
-            : totalProducts + ' produtos cadastrados';
+        const countText = hasActiveSearch()
+            ? 'Exibindo ' + visibleCount + ' de ' + total + (total === 1 ? ' produto' : ' produtos')
+            : (total === 1 ? '1 produto cadastrado' : total + ' produtos cadastrados');
         const countEl = createElement('p', 'admin-count', countText);
 
-        const newBtn = createElement('button', 'btn btn--buy admin-new-btn', '+ Novo Produto');
+        const actions = createElement('div', 'admin-toolbar__actions');
+        if (hasActiveSearch()) {
+            const clearBtn = createElement('button', 'btn btn--secondary', 'Limpar busca');
+            clearBtn.type = 'button';
+            clearBtn.setAttribute('data-admin-action', 'clear-search');
+            actions.appendChild(clearBtn);
+        }
+
+        const newBtn = createElement('button', 'btn btn--buy admin-new-btn', 'Novo Produto');
         newBtn.type = 'button';
         newBtn.setAttribute('data-admin-action', 'create');
+        actions.appendChild(newBtn);
 
         toolbar.appendChild(countEl);
-        toolbar.appendChild(newBtn);
+        toolbar.appendChild(actions);
         return toolbar;
     }
 
@@ -240,8 +347,12 @@
         }
     }
 
-    // Roteia as ações da tabela administrativa (criar, editar, estoque e excluir).
+    // Roteia as ações da tabela administrativa (criar, editar, estoque, excluir e limpar busca).
     function handleAction(action, productId) {
+        if (action === 'clear-search') {
+            clearSearch();
+            return true;
+        }
         if (action === 'delete') {
             return handleDelete(productId);
         }
@@ -278,15 +389,20 @@
             return;
         }
 
-        let items = products;
-        if (!Array.isArray(items)) {
-            items = namespace.store && typeof namespace.store.getAll === 'function'
+        let allItems;
+        let items;
+        if (!Array.isArray(products)) {
+            allItems = namespace.store && typeof namespace.store.getAll === 'function'
                 ? namespace.store.getAll()
                 : [];
+            items = filterProducts(allItems);
+        } else {
+            allItems = products;
+            items = products;
         }
 
         clearElement(target);
-        target.appendChild(createToolbar(items.length));
+        target.appendChild(createToolbar(items.length, allItems.length));
 
         const feedbackEl = createElement('p', 'admin-feedback');
         feedbackEl.id = 'admin-feedback';
@@ -302,8 +418,18 @@
 
         if (items.length === 0) {
             const emptyBox = createElement('div', 'surface-card admin-empty');
-            emptyBox.appendChild(createElement('h2', 'placeholder-title', 'Nenhum produto cadastrado'));
-            emptyBox.appendChild(createElement('p', 'placeholder-text', 'Cadastre um novo produto para iniciar o controle de catálogo e estoque.'));
+            const emptyTitle = hasActiveSearch() ? 'Nenhum produto encontrado' : 'Nenhum produto cadastrado';
+            const emptyText = hasActiveSearch()
+                ? 'Nenhum produto encontrado para a busca informada.'
+                : 'Cadastre um novo produto para iniciar o controle de catálogo e estoque.';
+            emptyBox.appendChild(createElement('h2', 'placeholder-title', emptyTitle));
+            emptyBox.appendChild(createElement('p', 'placeholder-text', emptyText));
+            if (hasActiveSearch()) {
+                const emptyClearBtn = createElement('button', 'btn btn--secondary admin-empty__clear', 'Limpar busca');
+                emptyClearBtn.type = 'button';
+                emptyClearBtn.setAttribute('data-admin-action', 'clear-search');
+                emptyBox.appendChild(emptyClearBtn);
+            }
             target.appendChild(emptyBox);
             return;
         }
@@ -311,7 +437,7 @@
         target.appendChild(createProductsTable(items));
     }
 
-    // Vincula eventos de clique nos botões administrativos da página.
+    // Vincula eventos de clique nos botões administrativos e controles de pesquisa da página.
     function bindEvents() {
         const adminRoot = getElement('admin-root');
         if (adminRoot && typeof adminRoot.addEventListener === 'function') {
@@ -325,6 +451,31 @@
                 const action = actionTrigger.getAttribute('data-admin-action');
                 const productId = actionTrigger.getAttribute('data-product-id');
                 handleAction(action, productId);
+            });
+        }
+
+        const searchInput = getElement('admin-search-input');
+        if (searchInput && typeof searchInput.addEventListener === 'function') {
+            searchInput.addEventListener('input', function (event) {
+                setSearch({ query: event.target.value });
+            });
+        }
+
+        const searchField = getElement('admin-search-field');
+        if (searchField && typeof searchField.addEventListener === 'function') {
+            searchField.addEventListener('change', function (event) {
+                setSearch({ field: event.target.value });
+            });
+        }
+
+        const searchForm = getElement('admin-search-form');
+        if (searchForm && typeof searchForm.addEventListener === 'function') {
+            searchForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                setSearch({
+                    query: searchInput ? searchInput.value : searchState.query,
+                    field: searchField ? searchField.value : searchState.field
+                });
             });
         }
     }
@@ -354,6 +505,14 @@
         notifyUpcomingFeature: notifyUpcomingFeature,
         handleDelete: handleDelete,
         handleAction: handleAction,
+        normalizeSearchTerm: normalizeSearchTerm,
+        hasActiveSearch: hasActiveSearch,
+        getSearchState: getSearchState,
+        matchesSearch: matchesSearch,
+        filterProducts: filterProducts,
+        syncSearchControls: syncSearchControls,
+        setSearch: setSearch,
+        clearSearch: clearSearch,
         render: render,
         bindEvents: bindEvents,
         init: init

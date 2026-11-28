@@ -123,13 +123,16 @@ Este documento registra as funções e trechos de código adicionados ao fronten
 - **O que faz:** Localiza elementos do modal e formulário no DOM pelo atributo `id`.
 
 #### `createElement(tag, className, text)`
-- **O que faz:** Cria elementos HTML (como `<option>` do datalist) sem uso de `innerHTML`.
+- **O que faz:** Cria elementos HTML (como os itens `<li>` da lista suspensa de categorias) sem uso de `innerHTML`.
 
 #### `clearElement(element)`
 - **O que faz:** Limpa filhos de um container DOM antes de repopular as opções de categoria.
 
-#### `populateCategoryDatalist()`
-- **O que faz:** Preenche o `<datalist id="product-category-options">` com as categorias cadastradas na store para auxiliar o preenchimento do formulário.
+#### `getExistingCategories()`
+- **O que faz:** Obtém da `AmazOFF.store` a lista ordenada das categorias já cadastradas para alimentar o seletor do formulário.
+
+#### `renderCategoryOptions(categories, filter)`
+- **O que faz:** Filtra e renderiza dinamicamente os itens `<li>` no dropdown `#product-category-dropdown`, permitindo selecionar uma categoria via `mousedown` ou ocultando a lista quando não há correspondência.
 
 #### `clearFieldErrors()`
 - **O que faz:** Remove a classe `.is-invalid`, o atributo `aria-invalid` e os textos de erro individuais do formulário.
@@ -201,3 +204,35 @@ A aplicação passou a operar com duas páginas independentes na raiz de `fronte
 
 #### `init()`
 - **O que faz:** Inicializa os comportamentos compartilhados da página uma única vez no carregamento.
+
+---
+
+## Barra de Pesquisa na Página de Gerenciamento
+
+Adicionada a barra de busca em `gerenciamento.html` (`#admin-search-form`) para filtrar os produtos da tabela administrativa por **ID**, **Nome**, **Categoria** ou **Todos**.
+
+### `frontend/js/admin.js`
+
+#### `normalizeSearchTerm(value)`
+- **O que faz:** Padroniza o texto digitado removendo espaços extras nas extremidades e convertendo para letras minúsculas.
+
+#### `hasActiveSearch()`
+- **O que faz:** Indica se existe algum termo de pesquisa ativo no estado da tabela administrativa.
+
+#### `getSearchState()`
+- **O que faz:** Retorna uma cópia do estado atual de pesquisa (`{ query, field }`).
+
+#### `matchesSearch(product, state)`
+- **O que faz:** Verifica se o produto corresponde ao termo buscado considerando o critério escolhido (`id` com suporte opcional ao prefixo `#`, `nome`, `categoria` ou `todos`).
+
+#### `filterProducts(products)`
+- **O que faz:** Filtra o array de produtos retornado pela store aplicando `matchesSearch` quando há busca ativa.
+
+#### `syncSearchControls()`
+- **O que faz:** Mantém o input `#admin-search-input` e o seletor `#admin-search-field` sincronizados com `searchState`.
+
+#### `setSearch(partial)`
+- **O que faz:** Atualiza o termo e/ou o critério selecionado (`todos`, `id`, `nome`, `categoria`), sincroniza os controles e re-renderiza a tabela.
+
+#### `clearSearch()`
+- **O que faz:** Limpa o termo de busca, redefine o critério para `'todos'` e exibe novamente todos os produtos cadastrados.

@@ -23,8 +23,35 @@
                 <div
                     id="header-search-slot"
                     class="header-search-slot"
-                    aria-hidden="true"
-                ></div>
+                    aria-label="Pesquisa de produtos no gerenciamento"
+                >
+                    <form id="admin-search-form" class="search-bar" role="search">
+                        <label class="sr-only" for="admin-search-field">Critério de busca</label>
+                        <select
+                            id="admin-search-field"
+                            class="search-bar__select"
+                            name="campo"
+                            aria-label="Critério de busca"
+                        >
+                            <option value="todos">Todos</option>
+                            <option value="id">ID</option>
+                            <option value="nome">Nome</option>
+                            <option value="categoria">Categoria</option>
+                        </select>
+
+                        <label class="sr-only" for="admin-search-input">Pesquisar produto no gerenciamento</label>
+                        <input
+                            id="admin-search-input"
+                            class="search-bar__input"
+                            type="search"
+                            name="query"
+                            placeholder="Buscar por ID, nome ou categoria..."
+                            autocomplete="off"
+                        >
+
+                        <button type="submit" class="btn btn--search search-bar__submit">Buscar</button>
+                    </form>
+                </div>
 
                 <div class="header-utility header-hit" aria-live="polite">
                     <span class="header-utility__label">Visão ativa</span>
@@ -118,16 +145,18 @@
 
                 <div class="product-form__field">
                     <label class="product-form__label" for="product-category">Categoria *</label>
-                    <input
-                        id="product-category"
-                        class="form-input"
-                        type="text"
-                        name="categoria"
-                        list="product-category-options"
-                        placeholder="Ex.: Eletrônicos"
-                        required
-                    >
-                    <datalist id="product-category-options"></datalist>
+                    <div class="autocomplete-wrapper">
+                        <input
+                            id="product-category"
+                            class="form-input"
+                            type="text"
+                            name="categoria"
+                            placeholder="Ex.: Eletrônicos"
+                            autocomplete="off"
+                            required
+                        >
+                        <ul id="product-category-dropdown" class="autocomplete-list" hidden></ul>
+                    </div>
                     <span id="error-product-categoria" class="form-error" aria-live="polite"></span>
                 </div>
 

@@ -48,18 +48,47 @@
         }
     }
 
-    // Preenche o datalist de categorias com as categorias já existentes na store.
-    function populateCategoryDatalist() {
-        const datalist = getElement('product-category-options');
-        if (!datalist || !namespace.store || typeof namespace.store.getCategories !== 'function') {
+    // Obtém a lista atual de categorias cadastradas na store.
+    function getExistingCategories() {
+        if (!namespace.store || typeof namespace.store.getCategories !== 'function') {
+            return [];
+        }
+        return namespace.store.getCategories();
+    }
+
+    // Filtra e renderiza as opções do dropdown customizado de categorias do formulário.
+    function renderCategoryOptions(categories, filter = '') {
+        const categoryInput = getElement('product-category');
+        const categoryDropdown = getElement('product-category-dropdown');
+        if (!categoryInput || !categoryDropdown) {
             return;
         }
-        clearElement(datalist);
-        namespace.store.getCategories().forEach(function (category) {
-            const option = createElement('option');
-            option.value = category;
-            datalist.appendChild(option);
+
+        const source = Array.isArray(categories) ? categories : [];
+        const term = String(filter || '').trim().toLowerCase();
+        const filtered = source.filter(function (cat) {
+            return String(cat).toLowerCase().indexOf(term) !== -1;
         });
+
+        clearElement(categoryDropdown);
+
+        if (filtered.length === 0) {
+            categoryDropdown.hidden = true;
+            return;
+        }
+
+        filtered.forEach(function (cat) {
+            const li = createElement('li', null, cat);
+            li.addEventListener('mousedown', function (e) {
+                // mousedown dispara antes do blur do input
+                e.preventDefault();
+                categoryInput.value = cat;
+                categoryDropdown.hidden = true;
+            });
+            categoryDropdown.appendChild(li);
+        });
+
+        categoryDropdown.hidden = false;
     }
 
     // Limpa todas as marcações de erro individuais dos campos do formulário.
@@ -178,12 +207,15 @@
                 input.value = '';
             }
         });
+        const categoryDropdown = getElement('product-category-dropdown');
+        if (categoryDropdown) {
+            categoryDropdown.hidden = true;
+        }
         clearFieldErrors();
     }
 
     // Prepara o formulário limpo e abre o modal para cadastrar um novo produto.
     function openCreate() {
-        populateCategoryDatalist();
         resetForm();
 
         const titleEl = getElement('product-form-title');
@@ -219,6 +251,10 @@
                     dialog.removeAttribute('open');
                 }
             }
+        }
+        const categoryDropdown = getElement('product-category-dropdown');
+        if (categoryDropdown) {
+            categoryDropdown.hidden = true;
         }
         clearFieldErrors();
     }
@@ -314,6 +350,22 @@
         if (form && typeof form.addEventListener === 'function') {
             form.addEventListener('submit', handleSubmit);
         }
+
+        const categoryInput = getElement('product-category');
+        const categoryDropdown = getElement('product-category-dropdown');
+        if (categoryInput && categoryDropdown && typeof categoryInput.addEventListener === 'function') {
+            categoryInput.addEventListener('focus', function () {
+                renderCategoryOptions(getExistingCategories(), categoryInput.value);
+            });
+
+            categoryInput.addEventListener('input', function () {
+                renderCategoryOptions(getExistingCategories(), categoryInput.value);
+            });
+
+            categoryInput.addEventListener('blur', function () {
+                categoryDropdown.hidden = true;
+            });
+        }
     }
 
     // Inicializa o módulo de formulário de produto uma única vez.
@@ -326,7 +378,8 @@
     }
 
     const productFormApi = {
-        populateCategoryDatalist: populateCategoryDatalist,
+        getExistingCategories: getExistingCategories,
+        renderCategoryOptions: renderCategoryOptions,
         clearFieldErrors: clearFieldErrors,
         showFieldError: showFieldError,
         setFormFeedback: setFormFeedback,
