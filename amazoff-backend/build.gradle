@@ -13,10 +13,13 @@ java {
 }
 
 configurations {
-	developmentOnly
-	runtimeClasspath {
-		extendsFrom developmentOnly
-	}
+    developmentOnly
+    runtimeClasspath {
+        extendsFrom developmentOnly
+    }
+    developmentOnly {
+        extendsFrom implementation
+    }
 }
 
 repositories {
