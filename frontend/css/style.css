@@ -1049,6 +1049,54 @@ dialog.product-detail-dialog::backdrop {
     flex-wrap: wrap;
 }
 
+.admin-toolbar__meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--amz-space-sm);
+}
+
+.admin-inventory-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--amz-space-lg);
+    flex-wrap: wrap;
+}
+
+.admin-low-stock-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amz-ink);
+    cursor: pointer;
+}
+
+.admin-low-stock-toggle__checkbox {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--amz-link);
+    cursor: pointer;
+}
+
+.admin-low-stock-config {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.admin-low-stock-config__label {
+    font-size: 13px;
+    color: var(--amz-muted);
+}
+
+.admin-low-stock-config__input {
+    width: 64px;
+    padding: 4px 6px;
+    text-align: center;
+}
+
 .admin-count {
     margin: 0;
     font-size: 13px;
@@ -1115,6 +1163,18 @@ dialog.product-detail-dialog::backdrop {
     background-color: #F7FAFA;
 }
 
+.admin-table__row--low-stock {
+    background-color: #FFFDF8;
+}
+
+.admin-table__row--low-stock:hover {
+    background-color: #FFF8EB;
+}
+
+.admin-table__row--low-stock .admin-table__id {
+    box-shadow: inset 3px 0 0 var(--amz-warning);
+}
+
 .admin-table__cell {
     padding: var(--amz-space-md) var(--amz-space-lg);
     vertical-align: middle;
@@ -1147,6 +1207,34 @@ dialog.product-detail-dialog::backdrop {
 }
 
 .admin-stock-out {
+    color: var(--amz-error);
+}
+
+.admin-stock-low {
+    color: var(--amz-warning);
+}
+
+.admin-stock-cell-content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.admin-stock-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 14px;
+    border-radius: var(--amz-radius-sm);
+    border: 1px solid #F5C2C0;
+    background-color: #FDF2F2;
+    color: var(--amz-warning);
+}
+
+.admin-stock-badge.is-out {
+    background-color: #FBE9E9;
     color: var(--amz-error);
 }
 

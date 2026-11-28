@@ -297,3 +297,46 @@ Adicionada a barra de busca em `gerenciamento.html` (`#admin-search-form`) para 
 
 #### `createStockEditorCell(product)`
 - **O que faz:** Monta a célula `<td>` contendo os botões `-` e `+`, o input numérico e os botões `Salvar` e `Cancelar` para atualização rápida de estoque na linha.
+
+---
+
+## Atualizações do Passo 10 (Identificação e Filtro de Estoque Baixo)
+
+### `frontend/js/store.js`
+
+#### `ProductStore.prototype.getLowStockThreshold()`
+- **O que faz:** Retorna o limite numérico atualmente configurado para identificar produtos com estoque baixo (padrão `5`).
+
+#### `ProductStore.prototype.setLowStockThreshold(threshold)`
+- **O que faz:** Altera o limite configurável de estoque baixo validando que seja um inteiro maior ou igual a zero.
+
+#### `ProductStore.prototype.getLowStock(threshold)`
+- **O que faz:** Filtra e retorna cópias clonadas de todos os produtos cujo `estoque` é menor ou igual ao limite configurado (ou ao parâmetro `threshold` informado).
+
+---
+
+### `frontend/js/admin.js`
+
+#### `getCurrentLowStockThreshold()`
+- **O que faz:** Consulta na store o limite atual configurado para alerta de estoque baixo, com fallback seguro para `5`.
+
+#### `isLowStockProduct(product)`
+- **O que faz:** Indica se o produto está com quantidade em estoque menor ou igual ao limite configurado.
+
+#### `isOnlyLowStockActive()`
+- **O que faz:** Informa se o filtro `"Mostrar apenas estoque baixo"` está marcado.
+
+#### `setOnlyLowStock(enabled)`
+- **O que faz:** Ativa ou desativa a exibição exclusiva de itens com estoque baixo e re-renderiza a tabela administrativa.
+
+#### `updateLowStockThreshold(rawValue)`
+- **O que faz:** Valida o novo limite digitado pelo usuário, atualiza `store.setLowStockThreshold(numeric)` e re-renderiza a tabela com as novas marcações e contagens.
+
+#### `resetAllFilters()`
+- **O que faz:** Restaura simultaneamente a busca textual e o filtro de estoque baixo para exibir todos os produtos cadastrados.
+
+#### `createStockStatusBadge(product)`
+- **O que faz:** Cria o selo visual (`Estoque baixo` ou `Sem estoque`) exibido na coluna de estoque para produtos dentro do limite crítico.
+
+#### `createLowStockControls(lowStockCount, threshold)`
+- **O que faz:** Monta na barra superior o checkbox `"Mostrar apenas estoque baixo (N)"` e o campo numérico do limite configurável (`<=`).

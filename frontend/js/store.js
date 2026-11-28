@@ -3,6 +3,7 @@
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     const STORAGE_KEY = 'amazoff:products:v1';
+    const DEFAULT_LOW_STOCK_THRESHOLD = 5;
     let dataModule = namespace.data;
 
     if (!dataModule && typeof require === 'function') {
@@ -114,6 +115,9 @@
             }
 
             this._products = source.map(cloneProduct);
+            this.lowStockThreshold = Number.isInteger(config.lowStockThreshold) && config.lowStockThreshold >= 0
+                ? config.lowStockThreshold
+                : DEFAULT_LOW_STOCK_THRESHOLD;
             this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
         }
@@ -416,6 +420,30 @@
             this._products[index].estoque = validStock;
             this._saveToStorage();
             return cloneProduct(this._products[index]);
+        }
+
+        // Retorna o limite atual configurado para considerar um produto com estoque baixo.
+        getLowStockThreshold() {
+            return this.lowStockThreshold;
+        }
+
+        // Atualiza o limite configurável de estoque baixo exigindo número inteiro >= 0.
+        setLowStockThreshold(threshold) {
+            const validThreshold = parseValidStock(threshold);
+            this.lowStockThreshold = validThreshold;
+            return this.lowStockThreshold;
+        }
+
+        // Retorna cópias dos produtos cujo estoque é menor ou igual ao limite configurado ou informado.
+        getLowStock(threshold) {
+            const targetLimit = threshold === undefined
+                ? this.lowStockThreshold
+                : parseValidStock(threshold);
+            return this._products
+                .filter(function (product) {
+                    return product.estoque <= targetLimit;
+                })
+                .map(cloneProduct);
         }
     }
 

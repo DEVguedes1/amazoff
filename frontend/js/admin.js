@@ -9,6 +9,7 @@
         query: '',
         field: 'todos'
     };
+    let onlyLowStock = false;
 
     // Busca um elemento no DOM pelo id quando o documento estiver disponível.
     function getElement(id) {
@@ -184,14 +185,125 @@
         render();
     }
 
-    // Monta a barra superior com a contagem de produtos, botão de limpar busca e novo cadastro.
-    function createToolbar(visibleCount, totalCount) {
+    // Obtém o limite atual configurado para alerta de estoque baixo na store.
+    function getCurrentLowStockThreshold() {
+        if (namespace.store && typeof namespace.store.getLowStockThreshold === 'function') {
+            return namespace.store.getLowStockThreshold();
+        }
+        return 5;
+    }
+
+    // Verifica se um produto está abaixo ou igual ao limite atual de estoque baixo.
+    function isLowStockProduct(product) {
+        if (!product || typeof product.estoque !== 'number') {
+            return false;
+        }
+        return product.estoque <= getCurrentLowStockThreshold();
+    }
+
+    // Informa se o filtro "Mostrar apenas estoque baixo" está ativo.
+    function isOnlyLowStockActive() {
+        return onlyLowStock;
+    }
+
+    // Ativa ou desativa o filtro de produtos com estoque baixo e re-renderiza a tabela.
+    function setOnlyLowStock(enabled) {
+        onlyLowStock = Boolean(enabled);
+        render();
+    }
+
+    // Valida e altera o limite configurável de estoque baixo na store, atualizando a tabela.
+    function updateLowStockThreshold(rawValue) {
+        const cleaned = rawValue === undefined || rawValue === null ? '' : String(rawValue).trim();
+        const numeric = cleaned === '' ? NaN : Number(cleaned);
+        if (!Number.isInteger(numeric) || numeric < 0) {
+            setFeedback('error', 'Informe um limite inteiro maior ou igual a zero para estoque baixo.');
+            render();
+            return false;
+        }
+        if (namespace.store && typeof namespace.store.setLowStockThreshold === 'function') {
+            namespace.store.setLowStockThreshold(numeric);
+        }
+        render();
+        return true;
+    }
+
+    // Limpa simultaneamente a busca textual e o filtro de estoque baixo na tabela administrativa.
+    function resetAllFilters() {
+        searchState.query = '';
+        searchState.field = 'todos';
+        onlyLowStock = false;
+        syncSearchControls();
+        render();
+    }
+
+    // Cria a tag visual de alerta para itens sem estoque ou com estoque baixo.
+    function createStockStatusBadge(product) {
+        if (!isLowStockProduct(product)) {
+            return null;
+        }
+        const isOut = product.estoque === 0;
+        const label = isOut ? 'Sem estoque' : 'Estoque baixo';
+        const badge = createElement(
+            'span',
+            'admin-stock-badge ' + (isOut ? 'is-out' : 'is-low'),
+            label
+        );
+        return badge;
+    }
+
+    // Monta os controles de filtro "Mostrar apenas estoque baixo" e limite configurável.
+    function createLowStockControls(lowStockCount, threshold) {
+        const wrapper = createElement('div', 'admin-inventory-controls');
+
+        const toggleLabel = createElement('label', 'admin-low-stock-toggle');
+        const checkbox = createElement('input', 'admin-low-stock-toggle__checkbox');
+        checkbox.type = 'checkbox';
+        checkbox.id = 'admin-only-low-stock';
+        checkbox.checked = onlyLowStock;
+        const toggleText = createElement(
+            'span',
+            'admin-low-stock-toggle__text',
+            'Mostrar apenas estoque baixo (' + lowStockCount + ')'
+        );
+        toggleLabel.appendChild(checkbox);
+        toggleLabel.appendChild(toggleText);
+
+        const configGroup = createElement('div', 'admin-low-stock-config');
+        const configLabel = createElement('label', 'admin-low-stock-config__label', 'Limite (<=):');
+        configLabel.setAttribute('for', 'admin-low-stock-threshold');
+
+        const thresholdInput = createElement('input', 'form-input admin-low-stock-config__input');
+        thresholdInput.type = 'number';
+        thresholdInput.id = 'admin-low-stock-threshold';
+        thresholdInput.min = '0';
+        thresholdInput.step = '1';
+        thresholdInput.value = String(threshold);
+        thresholdInput.setAttribute('aria-label', 'Limite de unidades para estoque baixo');
+
+        configGroup.appendChild(configLabel);
+        configGroup.appendChild(thresholdInput);
+
+        wrapper.appendChild(toggleLabel);
+        wrapper.appendChild(configGroup);
+        return wrapper;
+    }
+
+    // Monta a barra superior com contagem, controles de estoque baixo e botões de ação.
+    function createToolbar(visibleCount, totalCount, lowStockCount) {
         const total = totalCount === undefined ? visibleCount : totalCount;
+        const lowCount = lowStockCount === undefined ? 0 : lowStockCount;
+        const threshold = getCurrentLowStockThreshold();
+        const filteringActive = hasActiveSearch() || onlyLowStock;
+
         const toolbar = createElement('div', 'admin-toolbar');
-        const countText = hasActiveSearch()
+        const metaGroup = createElement('div', 'admin-toolbar__meta');
+        const countText = filteringActive
             ? 'Exibindo ' + visibleCount + ' de ' + total + (total === 1 ? ' produto' : ' produtos')
             : (total === 1 ? '1 produto cadastrado' : total + ' produtos cadastrados');
         const countEl = createElement('p', 'admin-count', countText);
+        metaGroup.appendChild(countEl);
+        metaGroup.appendChild(createLowStockControls(lowCount, threshold));
 
         const actions = createElement('div', 'admin-toolbar__actions');
         if (hasActiveSearch()) {
@@ -206,7 +318,7 @@
         newBtn.setAttribute('data-admin-action', 'create');
         actions.appendChild(newBtn);
 
-        toolbar.appendChild(countEl);
+        toolbar.appendChild(metaGroup);
         toolbar.appendChild(actions);
         return toolbar;
     }
@@ -350,10 +462,17 @@
         return cell;
     }
 
-    // Monta uma linha da tabela administrativa com dados do produto e botões de ação.
+    // Monta uma linha da tabela administrativa com dados do produto, alerta de estoque e botões.
     function createProductRow(product) {
-        const row = createElement('tr', 'admin-table__row');
+        const lowStock = isLowStockProduct(product);
+        const row = createElement(
+            'tr',
+            lowStock ? 'admin-table__row admin-table__row--low-stock' : 'admin-table__row'
+        );
         row.setAttribute('data-product-id', String(product.id));
+        if (lowStock) {
+            row.setAttribute('data-low-stock', 'true');
+        }
 
         const idCell = createElement('td', 'admin-table__cell admin-table__id', '#' + product.id);
 
@@ -372,8 +491,15 @@
         } else {
             const stockClass = product.estoque === 0
                 ? 'admin-table__cell admin-table__stock admin-stock-out'
-                : 'admin-table__cell admin-table__stock';
-            stockCell = createElement('td', stockClass, product.estoque + ' un.');
+                : (lowStock ? 'admin-table__cell admin-table__stock admin-stock-low' : 'admin-table__cell admin-table__stock');
+            stockCell = createElement('td', stockClass);
+            const stockWrap = createElement('div', 'admin-stock-cell-content');
+            stockWrap.appendChild(createElement('span', 'admin-stock-qty', product.estoque + ' un.'));
+            const badge = createStockStatusBadge(product);
+            if (badge) {
+                stockWrap.appendChild(badge);
+            }
+            stockCell.appendChild(stockWrap);
         }
 
         const actionsCell = createElement('td', 'admin-table__cell admin-table__actions');
@@ -487,10 +613,14 @@
         }
     }
 
-    // Roteia as ações da tabela administrativa (criar, editar, estoque, excluir e limpar busca).
+    // Roteia as ações da tabela administrativa (criar, editar, estoque, excluir e filtros).
     function handleAction(action, productId, triggerEl) {
         if (action === 'clear-search') {
             clearSearch();
+            return true;
+        }
+        if (action === 'reset-filters') {
+            resetAllFilters();
             return true;
         }
         if (action === 'delete') {
@@ -540,19 +670,27 @@
         }
 
         let allItems;
+        let lowStockItems;
         let items;
         if (!Array.isArray(products)) {
             allItems = namespace.store && typeof namespace.store.getAll === 'function'
                 ? namespace.store.getAll()
                 : [];
-            items = filterProducts(allItems);
+            lowStockItems = namespace.store && typeof namespace.store.getLowStock === 'function'
+                ? namespace.store.getLowStock()
+                : allItems.filter(isLowStockProduct);
+            const baseItems = onlyLowStock ? lowStockItems : allItems;
+            items = filterProducts(baseItems);
         } else {
             allItems = products;
+            lowStockItems = products.filter(isLowStockProduct);
             items = products;
         }
 
+        const filteringActive = hasActiveSearch() || onlyLowStock;
+
         clearElement(target);
-        target.appendChild(createToolbar(items.length, allItems.length));
+        target.appendChild(createToolbar(items.length, allItems.length, lowStockItems.length));
 
         const feedbackEl = createElement('p', 'admin-feedback');
         feedbackEl.id = 'admin-feedback';
@@ -568,17 +706,26 @@
 
         if (items.length === 0) {
             const emptyBox = createElement('div', 'surface-card admin-empty');
-            const emptyTitle = hasActiveSearch() ? 'Nenhum produto encontrado' : 'Nenhum produto cadastrado';
-            const emptyText = hasActiveSearch()
-                ? 'Nenhum produto encontrado para a busca informada.'
-                : 'Cadastre um novo produto para iniciar o controle de catálogo e estoque.';
+            const emptyTitle = filteringActive ? 'Nenhum produto encontrado' : 'Nenhum produto cadastrado';
+            let emptyText = 'Cadastre um novo produto para iniciar o controle de catálogo e estoque.';
+            if (hasActiveSearch() && onlyLowStock) {
+                emptyText = 'Nenhum produto com estoque baixo corresponde à busca informada.';
+            } else if (onlyLowStock) {
+                emptyText = 'Nenhum produto está com estoque abaixo ou igual ao limite configurado (' + getCurrentLowStockThreshold() + ' un.).';
+            } else if (hasActiveSearch()) {
+                emptyText = 'Nenhum produto encontrado para a busca informada.';
+            }
             emptyBox.appendChild(createElement('h2', 'placeholder-title', emptyTitle));
             emptyBox.appendChild(createElement('p', 'placeholder-text', emptyText));
-            if (hasActiveSearch()) {
-                const emptyClearBtn = createElement('button', 'btn btn--secondary admin-empty__clear', 'Limpar busca');
-                emptyClearBtn.type = 'button';
-                emptyClearBtn.setAttribute('data-admin-action', 'clear-search');
-                emptyBox.appendChild(emptyClearBtn);
+            if (filteringActive) {
+                const emptyResetBtn = createElement(
+                    'button',
+                    'btn btn--secondary admin-empty__clear',
+                    hasActiveSearch() && !onlyLowStock ? 'Limpar busca' : 'Mostrar todos os produtos'
+                );
+                emptyResetBtn.type = 'button';
+                emptyResetBtn.setAttribute('data-admin-action', hasActiveSearch() && !onlyLowStock ? 'clear-search' : 'reset-filters');
+                emptyBox.appendChild(emptyResetBtn);
             }
             target.appendChild(emptyBox);
             return;
@@ -587,7 +734,7 @@
         target.appendChild(createProductsTable(items));
     }
 
-    // Vincula eventos de clique nos botões administrativos e controles de pesquisa da página.
+    // Vincula eventos de clique, teclado, estoque baixo e pesquisa na página administrativa.
     function bindEvents() {
         const adminRoot = getElement('admin-root');
         if (adminRoot && typeof adminRoot.addEventListener === 'function') {
@@ -603,7 +750,26 @@
                 handleAction(action, productId, actionTrigger);
             });
 
+            adminRoot.addEventListener('change', function (event) {
+                const target = event.target;
+                if (!target) {
+                    return;
+                }
+                if (target.id === 'admin-only-low-stock') {
+                    setOnlyLowStock(Boolean(target.checked));
+                    return;
+                }
+                if (target.id === 'admin-low-stock-threshold') {
+                    updateLowStockThreshold(target.value);
+                }
+            });
+
             adminRoot.addEventListener('keydown', function (event) {
+                if (event.target && event.target.id === 'admin-low-stock-threshold' && event.key === 'Enter') {
+                    event.preventDefault();
+                    updateLowStockThreshold(event.target.value);
+                    return;
+                }
                 const stockInput = event.target && typeof event.target.closest === 'function'
                     ? event.target.closest('[data-stock-input]')
                     : null;
@@ -685,6 +851,14 @@
         syncSearchControls: syncSearchControls,
         setSearch: setSearch,
         clearSearch: clearSearch,
+        getCurrentLowStockThreshold: getCurrentLowStockThreshold,
+        isLowStockProduct: isLowStockProduct,
+        isOnlyLowStockActive: isOnlyLowStockActive,
+        setOnlyLowStock: setOnlyLowStock,
+        updateLowStockThreshold: updateLowStockThreshold,
+        resetAllFilters: resetAllFilters,
+        createStockStatusBadge: createStockStatusBadge,
+        createLowStockControls: createLowStockControls,
         render: render,
         bindEvents: bindEvents,
         init: init
