@@ -1434,12 +1434,11 @@ dialog.product-form-dialog::backdrop {
     right: 0;
     z-index: 100;
     margin: 0;
-    padding: 4px 0;
+    padding: var(--amz-space-xs) 0;
     list-style: none;
-    background-color: #1f242d;
-    border: 1px solid #3a4250;
-    border-radius: 6px;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    background-color: var(--amz-page);
+    border: 1px solid var(--amz-border-strong);
+    border-radius: var(--amz-radius-sm);
     max-height: 180px;
     overflow-y: auto;
 }
@@ -1449,15 +1448,16 @@ dialog.product-form-dialog::backdrop {
 }
 
 .autocomplete-list li {
-    padding: 8px 12px;
-    color: #f3f4f6;
-    font-size: 0.9rem;
+    padding: var(--amz-space-sm) var(--amz-space-md);
+    color: var(--amz-ink);
+    font-size: var(--amz-font-body-size);
+    line-height: 20px;
     cursor: pointer;
 }
 
 .autocomplete-list li:hover,
 .autocomplete-list li:focus {
-    background-color: #323a48;
+    background-color: #F7FAFA;
 }
 
 /* Rodapé no padrão Amazon */
@@ -1597,5 +1597,14 @@ dialog.product-form-dialog::backdrop {
     .search-bar__select {
         max-width: 96px;
         padding: 0 var(--amz-space-xs);
+    }
+
+    .detail-specs {
+        grid-template-columns: 1fr;
+    }
+
+    .product-form__actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
     }
 }
