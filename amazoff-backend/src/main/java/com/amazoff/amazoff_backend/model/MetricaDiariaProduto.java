@@ -2,74 +2,55 @@ package com.amazoff.amazoff_backend.model;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 
 public class MetricaDiariaProduto {
-    private Produto produto;
-    private LocalDate dataUTC;
-    private Long vizualizacoes;
-    //quantidade de vezes que o produto foi adicionado ao carrinho.
-    private Long AddCarrinhos;
-    //quantidade de vezes que o produto foi removido ao carrinho.
-    private Long removeCarrinhos;
+
+    private String produtoId;
+    private LocalDate diaUtc;
+    private long visualizacoes;
+    private long adicoesCarrinho;
+    private long remocoesCarrinho;
     private Instant agregadoEm;
 
     public MetricaDiariaProduto() {
     }
 
-    public MetricaDiariaProduto(Produto produto, LocalDate dataUTC, Long vizualizacoes, Long addCarrinhos, Long removeCarrinhos, Instant agregadoEm) {
-        this.produto = produto;
-        this.dataUTC = dataUTC;
-        this.vizualizacoes = vizualizacoes;
-        AddCarrinhos = addCarrinhos;
-        this.removeCarrinhos = removeCarrinhos;
-        this.agregadoEm = agregadoEm;
+    public MetricaDiariaProduto(String produtoId, LocalDate diaUtc,
+                                long visualizacoes,
+                                long adicoesCarrinho,
+                                long remocoesCarrinho,
+                                Instant agregadoEm) {
+
+        this.produtoId = Objects.requireNonNull(produtoId);
+        this.diaUtc = Objects.requireNonNull(diaUtc);
+        this.visualizacoes = visualizacoes;
+        this.adicoesCarrinho = adicoesCarrinho;
+        this.remocoesCarrinho = remocoesCarrinho;
+        this.agregadoEm = Objects.requireNonNull(agregadoEm);
     }
 
-    public Produto getProduto() {
-        return produto;
+    public String getProdutoId() { return produtoId; }
+
+    public LocalDate getDiaUtc() { return diaUtc; }
+
+    public long getVisualizacoes() { return visualizacoes; }
+    public void setVisualizacoes(long visualizacoes) {
+        this.visualizacoes = visualizacoes;
     }
 
-    public void setProduto(Produto produto) {
-        this.produto = produto;
+    public long getAdicoesCarrinho() { return adicoesCarrinho; }
+    public void setAdicoesCarrinho(long adicoesCarrinho) {
+        this.adicoesCarrinho = adicoesCarrinho;
     }
 
-    public LocalDate getDataUTC() {
-        return dataUTC;
+    public long getRemocoesCarrinho() { return remocoesCarrinho; }
+    public void setRemocoesCarrinho(long remocoesCarrinho) {
+        this.remocoesCarrinho = remocoesCarrinho;
     }
 
-    public void setDataUTC(LocalDate dataUTC) {
-        this.dataUTC = dataUTC;
-    }
-
-    public Long getVizualizacoes() {
-        return vizualizacoes;
-    }
-
-    public void setVizualizacoes(Long vizualizacoes) {
-        this.vizualizacoes = vizualizacoes;
-    }
-
-    public Long getAddCarrinhos() {
-        return AddCarrinhos;
-    }
-
-    public void setAddCarrinhos(Long addCarrinhos) {
-        AddCarrinhos = addCarrinhos;
-    }
-
-    public Long getRemoveCarrinhos() {
-        return removeCarrinhos;
-    }
-
-    public void setRemoveCarrinhos(Long removeCarrinhos) {
-        this.removeCarrinhos = removeCarrinhos;
-    }
-
-    public Instant getAgregadoEm() {
-        return agregadoEm;
-    }
-
+    public Instant getAgregadoEm() { return agregadoEm; }
     public void setAgregadoEm(Instant agregadoEm) {
-        this.agregadoEm = agregadoEm;
+        this.agregadoEm = Objects.requireNonNull(agregadoEm);
     }
 }

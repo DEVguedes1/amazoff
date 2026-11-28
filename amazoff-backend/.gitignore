@@ -28,3 +28,9 @@ target/
 
 ### VS Code ###
 .vscode/
+
+# Gradle
+.gradle/
+**/.gradle/
+build/
+**/build/
