@@ -1,11 +1,113 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AmazOFF</title>
+    <title>AmazOFF — Vitrine / Catálogo</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script defer src="js/app.js"></script>
 </head>
-<body>
-    
+<body id="top">
+    <header class="site-header">
+        <div class="header-belt">
+            <div class="container header-belt__inner">
+                <a href="#vitrine" class="brand header-hit" data-view-target="vitrine">
+                    <span class="brand-wordmark">amaz<span class="brand-accent">off</span></span>
+                    <span class="brand-smile" aria-hidden="true"></span>
+                </a>
+
+                <div
+                    id="header-search-slot"
+                    class="header-search-slot"
+                    aria-label="Espaço reservado para barra de pesquisa"
+                ></div>
+
+                <div class="header-utility header-hit" aria-live="polite">
+                    <span class="header-utility__label">Visão ativa</span>
+                    <strong class="header-utility__value" id="header-current-mode">Vitrine / Catálogo</strong>
+                </div>
+            </div>
+        </div>
+
+        <nav class="header-subnav" aria-label="Navegação principal">
+            <div class="container header-subnav__inner">
+                <button
+                    type="button"
+                    class="subnav-item is-active"
+                    data-view="vitrine"
+                    aria-current="page"
+                >
+                    Vitrine / Catálogo
+                </button>
+                <button
+                    type="button"
+                    class="subnav-item"
+                    data-view="gerenciamento"
+                >
+                    Gerenciamento
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="app-main">
+        <div class="container">
+            <section
+                id="view-vitrine"
+                class="view-section"
+                data-view-section="vitrine"
+                aria-labelledby="vitrine-heading"
+            >
+                <header class="view-header">
+                    <h1 id="vitrine-heading" class="view-title">Vitrine / Catálogo</h1>
+                    <p class="view-subtitle">
+                        Visão do cliente para explorar produtos, pesquisar por nome, filtrar por categoria e consultar avaliações.
+                    </p>
+                </header>
+
+                <div id="catalog-root" class="surface-card view-placeholder">
+                    <h2 class="placeholder-title">Catálogo em construção</h2>
+                    <p class="placeholder-text">
+                        Esta área receberá a grade de produtos após a criação dos dados mock e da camada de leitura em memória.
+                    </p>
+                </div>
+            </section>
+
+            <section
+                id="view-gerenciamento"
+                class="view-section"
+                data-view-section="gerenciamento"
+                aria-labelledby="gerenciamento-heading"
+                hidden
+            >
+                <header class="view-header">
+                    <h1 id="gerenciamento-heading" class="view-title">Gerenciamento</h1>
+                    <p class="view-subtitle">
+                        Visão administrativa para cadastro, edição, exclusão de produtos e controle de estoque.
+                    </p>
+                </header>
+
+                <div id="admin-root" class="surface-card view-placeholder">
+                    <h2 class="placeholder-title">Painel administrativo em construção</h2>
+                    <p class="placeholder-text">
+                        Esta área receberá a tabela de gerenciamento e os formulários de produto nas próximas etapas.
+                    </p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-back-to-top">
+            <div class="container">
+                <a href="#top" class="back-to-top-link">Voltar ao topo</a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <div class="container footer-bottom__inner">
+                <span>AmazOFF &bull; Estrutura base HTML, CSS e navegação SPA</span>
+            </div>
+        </div>
+    </footer>
 </body>
 </html>
