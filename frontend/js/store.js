@@ -65,6 +65,37 @@
             return this._products.map(cloneProduct);
         }
 
+        list(filters) {
+            const opts = filters || {};
+            const search = typeof opts.search === 'string' ? opts.search.trim().toLowerCase() : '';
+            const categoria = typeof opts.categoria === 'string' ? opts.categoria.trim() : '';
+            const ignoreCategory = !categoria || categoria.toLowerCase() === 'todas';
+
+            return this._products
+                .filter(function (product) {
+                    if (search && product.nome.toLowerCase().indexOf(search) === -1) {
+                        return false;
+                    }
+                    if (!ignoreCategory && product.categoria !== categoria) {
+                        return false;
+                    }
+                    return true;
+                })
+                .map(cloneProduct);
+        }
+
+        getCategories() {
+            const categories = new Set();
+            this._products.forEach(function (product) {
+                if (typeof product.categoria === 'string' && product.categoria.trim().length > 0) {
+                    categories.add(product.categoria.trim());
+                }
+            });
+            return Array.from(categories).sort(function (a, b) {
+                return a.localeCompare(b, 'pt-BR');
+            });
+        }
+
         getById(id) {
             const numericId = parsePositiveId(id);
             if (numericId === null) {

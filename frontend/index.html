@@ -22,8 +22,32 @@
                 <div
                     id="header-search-slot"
                     class="header-search-slot"
-                    aria-label="Espaço reservado para barra de pesquisa"
-                ></div>
+                    aria-label="Pesquisa de produtos"
+                >
+                    <form id="catalog-search-form" class="search-bar" role="search">
+                        <label class="sr-only" for="catalog-category-select">Filtrar por categoria</label>
+                        <select
+                            id="catalog-category-select"
+                            class="search-bar__select"
+                            name="categoria"
+                            aria-label="Filtrar por categoria"
+                        >
+                            <option value="">Todas</option>
+                        </select>
+
+                        <label class="sr-only" for="catalog-search-input">Pesquisar produto por nome</label>
+                        <input
+                            id="catalog-search-input"
+                            class="search-bar__input"
+                            type="search"
+                            name="search"
+                            placeholder="Pesquisar produtos na AmazOFF..."
+                            autocomplete="off"
+                        >
+
+                        <button type="submit" class="btn btn--search search-bar__submit">Buscar</button>
+                    </form>
+                </div>
 
                 <div class="header-utility header-hit" aria-live="polite">
                     <span class="header-utility__label">Visão ativa</span>
@@ -67,6 +91,18 @@
                         Visão do cliente para explorar produtos, pesquisar por nome, filtrar por categoria e consultar avaliações.
                     </p>
                 </header>
+
+                <div id="catalog-filters" class="catalog-filters" aria-label="Filtros por categoria">
+                    <div id="catalog-category-buttons" class="catalog-filters__list" role="group" aria-label="Categorias"></div>
+                    <button
+                        type="button"
+                        id="catalog-clear-filters"
+                        class="btn btn--secondary catalog-filters__clear"
+                        hidden
+                    >
+                        Limpar filtros
+                    </button>
+                </div>
 
                 <div id="catalog-root" class="catalog-root" aria-live="polite"></div>
             </section>
