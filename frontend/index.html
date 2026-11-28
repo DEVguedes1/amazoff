@@ -8,6 +8,7 @@
     <script defer src="js/data.js"></script>
     <script defer src="js/store.js"></script>
     <script defer src="js/catalog.js"></script>
+    <script defer src="js/product-details.js"></script>
     <script defer src="js/app.js"></script>
 </head>
 <body id="top">
@@ -130,6 +131,62 @@
             </section>
         </div>
     </main>
+
+    <dialog
+        id="product-detail-dialog"
+        class="product-detail-dialog"
+        aria-labelledby="product-detail-title"
+    >
+        <div class="detail-dialog__header">
+            <span id="detail-product-code" class="detail-dialog__code">Detalhes do produto</span>
+            <button
+                type="button"
+                class="detail-dialog__close"
+                data-close-detail
+                aria-label="Fechar detalhes do produto"
+            >
+                Fechar
+            </button>
+        </div>
+
+        <div class="detail-dialog__body">
+            <div id="product-detail-content" class="detail-dialog__content"></div>
+
+            <form id="product-review-form" class="review-form" novalidate>
+                <h3 class="review-form__title">Avaliar este produto</h3>
+
+                <div class="review-form__fields">
+                    <div class="review-form__field">
+                        <label class="review-form__label" for="review-score">Nota</label>
+                        <select id="review-score" class="form-input review-form__select" name="nota">
+                            <option value="5">5 - Excelente</option>
+                            <option value="4">4 - Muito bom</option>
+                            <option value="3">3 - Regular</option>
+                            <option value="2">2 - Ruim</option>
+                            <option value="1">1 - Muito ruim</option>
+                        </select>
+                    </div>
+
+                    <div class="review-form__field review-form__field--grow">
+                        <label class="review-form__label" for="review-comment">Comentário</label>
+                        <textarea
+                            id="review-comment"
+                            class="form-input review-form__textarea"
+                            name="comentario"
+                            rows="3"
+                            placeholder="Conte sua experiência com o produto..."
+                        ></textarea>
+                    </div>
+                </div>
+
+                <p id="review-form-feedback" class="review-form__feedback" role="alert" hidden></p>
+
+                <div class="review-form__actions">
+                    <button type="submit" class="btn btn--buy">Enviar avaliação</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
 
     <footer class="site-footer">
         <div class="footer-back-to-top">

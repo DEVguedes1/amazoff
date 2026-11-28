@@ -38,6 +38,12 @@
         };
     }
 
+    function createDomainError(code, message) {
+        const error = new Error(message);
+        error.code = code;
+        return error;
+    }
+
     function parsePositiveId(id) {
         if (id === undefined || id === null || id === '') {
             return null;
@@ -50,7 +56,7 @@
     }
 
     /**
-     * Store enxuta em memória (somente leitura na fundação de dados).
+     * Store em memória para catálogo, filtros e avaliações.
      */
     class ProductStore {
         constructor(options) {
@@ -59,6 +65,31 @@
                 ? config.initialProducts
                 : dataModule.cloneInitialProducts();
             this._products = source.map(cloneProduct);
+            this._nextReviewId = this._computeNextReviewId();
+        }
+
+        _computeNextReviewId() {
+            let maxId = 0;
+            this._products.forEach(function (product) {
+                if (Array.isArray(product.reviews)) {
+                    product.reviews.forEach(function (review) {
+                        if (typeof review.id === 'number' && review.id > maxId) {
+                            maxId = review.id;
+                        }
+                    });
+                }
+            });
+            return maxId + 1;
+        }
+
+        _findProductById(id) {
+            const numericId = parsePositiveId(id);
+            if (numericId === null) {
+                return null;
+            }
+            return this._products.find(function (product) {
+                return product.id === numericId;
+            }) || null;
         }
 
         getAll() {
@@ -97,14 +128,60 @@
         }
 
         getById(id) {
-            const numericId = parsePositiveId(id);
-            if (numericId === null) {
+            const found = this._findProductById(id);
+            return found ? cloneProduct(found) : null;
+        }
+
+        listReviews(productId) {
+            const product = this._findProductById(productId);
+            if (!product) {
+                throw createDomainError('PRODUCT_NOT_FOUND', 'Produto não encontrado.');
+            }
+            return product.reviews.map(cloneReview);
+        }
+
+        getAverageRating(productId) {
+            const product = this._findProductById(productId);
+            if (!product) {
+                throw createDomainError('PRODUCT_NOT_FOUND', 'Produto não encontrado.');
+            }
+            if (!Array.isArray(product.reviews) || product.reviews.length === 0) {
                 return null;
             }
-            const found = this._products.find(function (product) {
-                return product.id === numericId;
-            });
-            return found ? cloneProduct(found) : null;
+            const total = product.reviews.reduce(function (sum, review) {
+                return sum + review.nota;
+            }, 0);
+            return Math.round((total / product.reviews.length) * 100) / 100;
+        }
+
+        addReview(productId, reviewInput) {
+            const product = this._findProductById(productId);
+            if (!product) {
+                throw createDomainError('PRODUCT_NOT_FOUND', 'Produto não encontrado para avaliação.');
+            }
+            if (!reviewInput || typeof reviewInput !== 'object') {
+                throw createDomainError('VALIDATION_ERROR', 'Dados da avaliação são obrigatórios.');
+            }
+
+            const nota = Number(reviewInput.nota);
+            if (!Number.isFinite(nota) || nota < 1 || nota > 5) {
+                throw createDomainError('VALIDATION_ERROR', 'A nota da avaliação deve estar entre 1 e 5.');
+            }
+
+            if (typeof reviewInput.comentario !== 'string' || reviewInput.comentario.trim().length === 0) {
+                throw createDomainError('VALIDATION_ERROR', 'Comentário da avaliação é obrigatório.');
+            }
+
+            const newReview = {
+                id: this._nextReviewId++,
+                produtoId: product.id,
+                nota: Math.round(nota * 10) / 10,
+                comentario: reviewInput.comentario.trim(),
+                criadoEm: new Date().toISOString()
+            };
+
+            product.reviews.push(newReview);
+            return cloneReview(newReview);
         }
     }
 

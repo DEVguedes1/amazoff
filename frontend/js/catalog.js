@@ -197,6 +197,38 @@
         return media;
     }
 
+    function createRatingElement(product) {
+        const ratingEl = createElement('p', 'product-card__rating');
+        let average = null;
+
+        if (product && product.id !== undefined && namespace.store && typeof namespace.store.getAverageRating === 'function') {
+            try {
+                average = namespace.store.getAverageRating(product.id);
+            } catch (err) {
+                average = null;
+            }
+        }
+
+        const reviewsCount = product && Array.isArray(product.reviews) ? product.reviews.length : 0;
+        if (average === null) {
+            ratingEl.classList.add('is-empty');
+            ratingEl.textContent = 'Sem avaliações';
+            return ratingEl;
+        }
+
+        const star = createElement('span', 'product-card__rating-star', '★');
+        star.setAttribute('aria-hidden', 'true');
+        const label = createElement(
+            'span',
+            'product-card__rating-text',
+            average.toFixed(1).replace('.', ',') + ' (' + reviewsCount + ')'
+        );
+
+        ratingEl.appendChild(star);
+        ratingEl.appendChild(label);
+        return ratingEl;
+    }
+
     function createProductCard(product) {
         const card = createElement('article', 'surface-card product-card');
         if (product && product.id !== undefined && product.id !== null) {
@@ -212,7 +244,15 @@
         meta.appendChild(category);
         meta.appendChild(brand);
 
-        const title = createElement('h2', 'product-card__title', product && product.nome ? product.nome : 'Produto sem nome');
+        const title = createElement('h2', 'product-card__title');
+        const titleBtn = createElement('button', 'product-card__title-btn', product && product.nome ? product.nome : 'Produto sem nome');
+        titleBtn.type = 'button';
+        if (product && product.id !== undefined && product.id !== null) {
+            titleBtn.setAttribute('data-open-details', String(product.id));
+        }
+        title.appendChild(titleBtn);
+
+        const ratingEl = createRatingElement(product);
         const price = createElement('p', 'product-card__price', formatPrice(product ? product.preco : 0));
 
         const availability = getAvailabilityMeta(product ? product.estoque : 0);
@@ -222,10 +262,20 @@
             availability.label
         );
 
+        const actions = createElement('div', 'product-card__actions');
+        const detailsBtn = createElement('button', 'btn btn--secondary product-card__details-btn', 'Ver detalhes');
+        detailsBtn.type = 'button';
+        if (product && product.id !== undefined && product.id !== null) {
+            detailsBtn.setAttribute('data-open-details', String(product.id));
+        }
+        actions.appendChild(detailsBtn);
+
         body.appendChild(meta);
         body.appendChild(title);
+        body.appendChild(ratingEl);
         body.appendChild(price);
         body.appendChild(availabilityEl);
+        body.appendChild(actions);
 
         card.appendChild(media);
         card.appendChild(body);
@@ -378,6 +428,22 @@
         const clearButton = getElement('catalog-clear-filters');
         if (clearButton) {
             clearButton.addEventListener('click', clearFilters);
+        }
+
+        const catalogRoot = getElement('catalog-root');
+        if (catalogRoot) {
+            catalogRoot.addEventListener('click', function (event) {
+                const detailTrigger = event.target && typeof event.target.closest === 'function'
+                    ? event.target.closest('[data-open-details]')
+                    : null;
+                if (!detailTrigger) {
+                    return;
+                }
+                const productId = detailTrigger.getAttribute('data-open-details');
+                if (productId && namespace.productDetails && typeof namespace.productDetails.open === 'function') {
+                    namespace.productDetails.open(productId);
+                }
+            });
         }
 
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
