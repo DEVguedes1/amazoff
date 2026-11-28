@@ -44,6 +44,32 @@
         return error;
     }
 
+    // Valida um campo textual obrigatório removendo espaços extras nas pontas.
+    function normalizeRequiredText(value, fieldLabel) {
+        if (typeof value !== 'string' || value.trim().length === 0) {
+            throw createDomainError('VALIDATION_ERROR', fieldLabel + ' é obrigatório.');
+        }
+        return value.trim();
+    }
+
+    // Valida que o preço é um número finito estritamente positivo com até 2 casas decimais.
+    function parseValidPrice(value) {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric) || numeric <= 0) {
+            throw createDomainError('VALIDATION_ERROR', 'Preço deve ser um número maior que zero.');
+        }
+        return Math.round(numeric * 100) / 100;
+    }
+
+    // Valida que a quantidade em estoque é um número inteiro maior ou igual a zero.
+    function parseValidStock(value) {
+        const numeric = Number(value);
+        if (!Number.isInteger(numeric) || numeric < 0) {
+            throw createDomainError('VALIDATION_ERROR', 'Estoque deve ser um número inteiro maior ou igual a zero.');
+        }
+        return numeric;
+    }
+
     function parsePositiveId(id) {
         if (id === undefined || id === null || id === '') {
             return null;
@@ -56,7 +82,7 @@
     }
 
     /**
-     * Store em memória para catálogo, filtros e avaliações.
+     * Store em memória para catálogo, filtros, avaliações e gerenciamento.
      */
     class ProductStore {
         constructor(options) {
@@ -65,7 +91,19 @@
                 ? config.initialProducts
                 : dataModule.cloneInitialProducts();
             this._products = source.map(cloneProduct);
+            this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
+        }
+
+        // Calcula o próximo código numérico sequencial disponível para novos produtos.
+        _computeNextProductId() {
+            let maxId = 100;
+            this._products.forEach(function (product) {
+                if (typeof product.id === 'number' && product.id > maxId) {
+                    maxId = product.id;
+                }
+            });
+            return maxId + 1;
         }
 
         _computeNextReviewId() {
@@ -198,6 +236,54 @@
             }
             this._products.splice(index, 1);
             return true;
+        }
+
+        // Valida os dados de entrada, impede id duplicado e cadastra um novo produto em memória.
+        create(productInput) {
+            if (!productInput || typeof productInput !== 'object') {
+                throw createDomainError('VALIDATION_ERROR', 'Dados do produto são obrigatórios.');
+            }
+
+            let resolvedId;
+            if (productInput.id !== undefined && productInput.id !== null && productInput.id !== '') {
+                resolvedId = parsePositiveId(productInput.id);
+                if (resolvedId === null) {
+                    throw createDomainError('VALIDATION_ERROR', 'Código (id) do produto deve ser um inteiro positivo.');
+                }
+                if (this._findProductById(resolvedId)) {
+                    throw createDomainError('DUPLICATE_ID', 'Já existe um produto cadastrado com o código ' + resolvedId + '.');
+                }
+                if (resolvedId >= this._nextProductId) {
+                    this._nextProductId = resolvedId + 1;
+                }
+            } else {
+                resolvedId = this._nextProductId++;
+            }
+
+            const nome = normalizeRequiredText(productInput.nome, 'Nome do produto');
+            const categoria = normalizeRequiredText(productInput.categoria, 'Categoria');
+            const marca = normalizeRequiredText(productInput.marca, 'Marca');
+            const preco = parseValidPrice(productInput.preco);
+            const estoque = parseValidStock(productInput.estoque);
+            const descricao = typeof productInput.descricao === 'string' ? productInput.descricao.trim() : '';
+            const imagem = typeof productInput.imagem === 'string' ? productInput.imagem.trim() : '';
+
+            const newProduct = {
+                id: resolvedId,
+                nome: nome,
+                descricao: descricao,
+                preco: preco,
+                categoria: categoria,
+                marca: marca,
+                imagem: imagem,
+                estoque: estoque,
+                quantidadeVendida: 0,
+                criadoEm: new Date().toISOString(),
+                reviews: []
+            };
+
+            this._products.push(newProduct);
+            return cloneProduct(newProduct);
         }
     }
 

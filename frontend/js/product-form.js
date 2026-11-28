@@ -1,0 +1,356 @@
+(function (global) {
+    'use strict';
+
+    const namespace = global.AmazOFF || (global.AmazOFF = {});
+    let initialized = false;
+
+    const FIELD_IDS = {
+        nome: 'product-name',
+        marca: 'product-brand',
+        categoria: 'product-category',
+        preco: 'product-price',
+        estoque: 'product-stock',
+        imagem: 'product-image',
+        descricao: 'product-description'
+    };
+
+    // Busca um elemento no DOM pelo atributo id quando document estiver disponível.
+    function getElement(id) {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+            return null;
+        }
+        return document.getElementById(id);
+    }
+
+    // Cria um elemento HTML aplicando classe CSS e texto seguro via textContent.
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
+        if (className) {
+            element.className = className;
+        }
+        if (text !== undefined && text !== null) {
+            element.textContent = String(text);
+        }
+        return element;
+    }
+
+    // Remove todos os nós filhos de um elemento antes de repopular opções.
+    function clearElement(element) {
+        if (!element) {
+            return;
+        }
+        if (typeof element.replaceChildren === 'function') {
+            element.replaceChildren();
+            return;
+        }
+        while (element.firstChild) {
+            element.removeChild(element.firstChild);
+        }
+    }
+
+    // Preenche o datalist de categorias com as categorias já existentes na store.
+    function populateCategoryDatalist() {
+        const datalist = getElement('product-category-options');
+        if (!datalist || !namespace.store || typeof namespace.store.getCategories !== 'function') {
+            return;
+        }
+        clearElement(datalist);
+        namespace.store.getCategories().forEach(function (category) {
+            const option = createElement('option');
+            option.value = category;
+            datalist.appendChild(option);
+        });
+    }
+
+    // Limpa todas as marcações de erro individuais dos campos do formulário.
+    function clearFieldErrors() {
+        Object.keys(FIELD_IDS).forEach(function (key) {
+            const input = getElement(FIELD_IDS[key]);
+            if (input && input.classList) {
+                input.classList.remove('is-invalid');
+                if (typeof input.removeAttribute === 'function') {
+                    input.removeAttribute('aria-invalid');
+                }
+            }
+            const errorEl = getElement('error-product-' + key);
+            if (errorEl) {
+                errorEl.textContent = '';
+            }
+        });
+        setFormFeedback('');
+    }
+
+    // Exibe uma mensagem de erro abaixo do campo inválido e destaca o input correspondente.
+    function showFieldError(fieldKey, message) {
+        const input = getElement(FIELD_IDS[fieldKey]);
+        if (input && input.classList) {
+            input.classList.add('is-invalid');
+            if (typeof input.setAttribute === 'function') {
+                input.setAttribute('aria-invalid', 'true');
+            }
+        }
+        const errorEl = getElement('error-product-' + fieldKey);
+        if (errorEl) {
+            errorEl.textContent = String(message);
+        }
+    }
+
+    // Exibe ou oculta a mensagem de erro geral no rodapé do formulário de produto.
+    function setFormFeedback(message) {
+        const feedbackEl = getElement('product-form-feedback');
+        if (!feedbackEl) {
+            return;
+        }
+        if (!message) {
+            feedbackEl.textContent = '';
+            feedbackEl.hidden = true;
+            return;
+        }
+        feedbackEl.textContent = String(message);
+        feedbackEl.hidden = false;
+    }
+
+    // Lê os valores digitados nos campos do formulário de cadastro de produto.
+    function readFormData() {
+        return {
+            nome: getElement(FIELD_IDS.nome) ? String(getElement(FIELD_IDS.nome).value || '') : '',
+            marca: getElement(FIELD_IDS.marca) ? String(getElement(FIELD_IDS.marca).value || '') : '',
+            categoria: getElement(FIELD_IDS.categoria) ? String(getElement(FIELD_IDS.categoria).value || '') : '',
+            preco: getElement(FIELD_IDS.preco) ? String(getElement(FIELD_IDS.preco).value || '') : '',
+            estoque: getElement(FIELD_IDS.estoque) ? String(getElement(FIELD_IDS.estoque).value || '') : '',
+            imagem: getElement(FIELD_IDS.imagem) ? String(getElement(FIELD_IDS.imagem).value || '') : '',
+            descricao: getElement(FIELD_IDS.descricao) ? String(getElement(FIELD_IDS.descricao).value || '') : ''
+        };
+    }
+
+    // Valida os campos obrigatórios, preço maior que zero e estoque inteiro não negativo.
+    function validateFormData(data) {
+        const errors = {};
+        const nome = typeof data.nome === 'string' ? data.nome.trim() : '';
+        const marca = typeof data.marca === 'string' ? data.marca.trim() : '';
+        const categoria = typeof data.categoria === 'string' ? data.categoria.trim() : '';
+        const precoRaw = typeof data.preco === 'string' ? data.preco.trim().replace(',', '.') : data.preco;
+        const estoqueRaw = typeof data.estoque === 'string' ? data.estoque.trim() : data.estoque;
+        const imagem = typeof data.imagem === 'string' ? data.imagem.trim() : '';
+        const descricao = typeof data.descricao === 'string' ? data.descricao.trim() : '';
+
+        if (!nome) {
+            errors.nome = 'Informe o nome do produto.';
+        }
+        if (!marca) {
+            errors.marca = 'Informe a marca do produto.';
+        }
+        if (!categoria) {
+            errors.categoria = 'Informe a categoria do produto.';
+        }
+
+        const preco = precoRaw === '' ? NaN : Number(precoRaw);
+        if (!Number.isFinite(preco) || preco <= 0) {
+            errors.preco = 'Informe um preço válido maior que zero.';
+        }
+
+        const estoque = estoqueRaw === '' ? NaN : Number(estoqueRaw);
+        if (!Number.isInteger(estoque) || estoque < 0) {
+            errors.estoque = 'Informe uma quantidade inteira de estoque maior ou igual a zero.';
+        }
+
+        const valid = Object.keys(errors).length === 0;
+        return {
+            valid: valid,
+            errors: errors,
+            values: {
+                nome: nome,
+                marca: marca,
+                categoria: categoria,
+                preco: valid ? Math.round(preco * 100) / 100 : preco,
+                estoque: estoque,
+                imagem: imagem,
+                descricao: descricao
+            }
+        };
+    }
+
+    // Limpa os valores dos campos e remove mensagens de erro do formulário.
+    function resetForm() {
+        Object.keys(FIELD_IDS).forEach(function (key) {
+            const input = getElement(FIELD_IDS[key]);
+            if (input) {
+                input.value = '';
+            }
+        });
+        clearFieldErrors();
+    }
+
+    // Prepara o formulário limpo e abre o modal para cadastrar um novo produto.
+    function openCreate() {
+        populateCategoryDatalist();
+        resetForm();
+
+        const titleEl = getElement('product-form-title');
+        if (titleEl) {
+            titleEl.textContent = 'Novo produto';
+        }
+
+        const dialog = getElement('product-form-dialog');
+        if (dialog) {
+            if (typeof dialog.showModal === 'function') {
+                if (!dialog.open) {
+                    dialog.showModal();
+                }
+            } else {
+                dialog.open = true;
+                if (typeof dialog.setAttribute === 'function') {
+                    dialog.setAttribute('open', '');
+                }
+            }
+        }
+        return true;
+    }
+
+    // Fecha o modal de cadastro de produto e limpa mensagens de erro pendentes.
+    function close() {
+        const dialog = getElement('product-form-dialog');
+        if (dialog) {
+            if (typeof dialog.close === 'function' && dialog.open) {
+                dialog.close();
+            } else {
+                dialog.open = false;
+                if (typeof dialog.removeAttribute === 'function') {
+                    dialog.removeAttribute('open');
+                }
+            }
+        }
+        clearFieldErrors();
+    }
+
+    // Valida os dados do formulário no submit, cadastra o produto na store e atualiza as telas.
+    function handleSubmit(event) {
+        if (event && typeof event.preventDefault === 'function') {
+            event.preventDefault();
+        }
+
+        clearFieldErrors();
+        const rawData = readFormData();
+        const validation = validateFormData(rawData);
+
+        if (!validation.valid) {
+            Object.keys(validation.errors).forEach(function (fieldKey) {
+                showFieldError(fieldKey, validation.errors[fieldKey]);
+            });
+            setFormFeedback('Corrija os campos destacados antes de salvar o produto.');
+            return false;
+        }
+
+        if (!namespace.store || typeof namespace.store.create !== 'function') {
+            setFormFeedback('Serviço de armazenamento indisponível.');
+            return false;
+        }
+
+        let createdProduct;
+        try {
+            createdProduct = namespace.store.create(validation.values);
+        } catch (err) {
+            setFormFeedback(err && err.message ? err.message : 'Não foi possível cadastrar o produto.');
+            return false;
+        }
+
+        close();
+
+        if (namespace.admin) {
+            if (typeof namespace.admin.setFeedback === 'function') {
+                namespace.admin.setFeedback(
+                    'success',
+                    'Produto "' + createdProduct.nome + '" (#' + createdProduct.id + ') cadastrado com sucesso.'
+                );
+            }
+            if (typeof namespace.admin.render === 'function') {
+                namespace.admin.render();
+            }
+        }
+
+        if (namespace.catalog) {
+            if (typeof namespace.catalog.populateCategories === 'function') {
+                namespace.catalog.populateCategories();
+            }
+            if (typeof namespace.catalog.render === 'function') {
+                namespace.catalog.render();
+            }
+        }
+
+        return true;
+    }
+
+    // Registra os ouvintes do modal, do formulário e da ação create vinda da aba administrativa.
+    function bindEvents() {
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('amazoff:admin-action', function (event) {
+                if (!event || !event.detail || event.detail.action !== 'create') {
+                    return;
+                }
+                if (typeof event.preventDefault === 'function') {
+                    event.preventDefault();
+                }
+                openCreate();
+            });
+        }
+
+        const dialog = getElement('product-form-dialog');
+        if (dialog && typeof dialog.addEventListener === 'function') {
+            dialog.addEventListener('click', function (event) {
+                if (event.target === dialog) {
+                    close();
+                    return;
+                }
+                const closeBtn = event.target && typeof event.target.closest === 'function'
+                    ? event.target.closest('[data-close-product-form]')
+                    : null;
+                if (closeBtn) {
+                    close();
+                }
+            });
+        }
+
+        const form = getElement('product-form');
+        if (form && typeof form.addEventListener === 'function') {
+            form.addEventListener('submit', handleSubmit);
+        }
+    }
+
+    // Inicializa o módulo de formulário de produto uma única vez.
+    function init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+        bindEvents();
+    }
+
+    const productFormApi = {
+        populateCategoryDatalist: populateCategoryDatalist,
+        clearFieldErrors: clearFieldErrors,
+        showFieldError: showFieldError,
+        setFormFeedback: setFormFeedback,
+        readFormData: readFormData,
+        validateFormData: validateFormData,
+        resetForm: resetForm,
+        openCreate: openCreate,
+        close: close,
+        handleSubmit: handleSubmit,
+        bindEvents: bindEvents,
+        init: init
+    };
+
+    namespace.productForm = productFormApi;
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    }
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = productFormApi;
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : window));

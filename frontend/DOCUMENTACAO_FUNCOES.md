@@ -77,3 +77,89 @@ Este documento registra as funções e trechos de código adicionados ao fronten
 ### `init()`
 - **O que faz:** Inicializa o módulo administrativo uma única vez.
 - **Como funciona:** Evita múltiplas inicializações com a flag `initialized`, vincula os eventos via `bindEvents()` e realiza a primeira chamada a `render()`.
+
+---
+
+## Atualizações do Passo 7
+
+### `frontend/js/store.js`
+
+#### `normalizeRequiredText(value, fieldLabel)`
+- **O que faz:** Valida campos de texto obrigatórios no cadastro e remove espaços extras nas extremidades.
+- **Como funciona:** Garante que o valor seja uma string não vazia após `.trim()`; caso contrário lança um erro `VALIDATION_ERROR`.
+
+#### `parseValidPrice(value)`
+- **O que faz:** Valida o preço informado para o produto.
+- **Como funciona:** Converte o valor para número, exige que seja finito e estritamente maior que zero e arredonda para até duas casas decimais.
+
+#### `parseValidStock(value)`
+- **O que faz:** Valida a quantidade de estoque do produto conforme a regra de negócio (sem estoque negativo).
+- **Como funciona:** Converte o valor para número e exige que seja um inteiro maior ou igual a zero, lançando `VALIDATION_ERROR` caso contrário.
+
+#### `ProductStore.prototype._computeNextProductId()`
+- **O que faz:** Calcula o próximo código numérico sequencial para novos produtos cadastrados sem `id` explícito.
+- **Como funciona:** Percorre os produtos iniciais buscando o maior `id` numérico (a partir de `100`) e retorna `maxId + 1`.
+
+#### `ProductStore.prototype.create(productInput)`
+- **O que faz:** Valida todos os campos do produto, garante unicidade do `id` e adiciona o novo registro em memória.
+- **Como funciona:** Gera ou valida o `id` (rejeitando duplicados com erro `DUPLICATE_ID`), valida `nome`, `categoria`, `marca`, `preco` e `estoque`, preenche `quantidadeVendida: 0`, `criadoEm` em ISO-8601 e `reviews: []`, armazena em `this._products` e retorna uma cópia clonada.
+
+---
+
+### `frontend/js/admin.js`
+
+#### `notifyUpcomingFeature(message)`
+- **O que faz:** Exibe um aviso em `window.alert` todo em letras minúsculas para funcionalidades ainda previstas nos próximos passos.
+- **Como funciona:** Verifica a existência de `window.alert` e converte a mensagem recebida com `.toLowerCase()`.
+
+#### `handleAction(action, productId)` *(atualização)*
+- **O que faz:** Passou a acionar `notifyUpcomingFeature(...)` com textos simples e genéricos em minúsculas (`editar`, `estoque`, etc.) quando uma ação ainda não possui formulário integrado, evitando exibir avisos informativos na página.
+
+---
+
+### `frontend/js/product-form.js`
+
+#### `getElement(id)`
+- **O que faz:** Localiza elementos do modal e formulário no DOM pelo atributo `id`.
+
+#### `createElement(tag, className, text)`
+- **O que faz:** Cria elementos HTML (como `<option>` do datalist) sem uso de `innerHTML`.
+
+#### `clearElement(element)`
+- **O que faz:** Limpa filhos de um container DOM antes de repopular as opções de categoria.
+
+#### `populateCategoryDatalist()`
+- **O que faz:** Preenche o `<datalist id="product-category-options">` com as categorias cadastradas na store para auxiliar o preenchimento do formulário.
+
+#### `clearFieldErrors()`
+- **O que faz:** Remove a classe `.is-invalid`, o atributo `aria-invalid` e os textos de erro individuais do formulário.
+
+#### `showFieldError(fieldKey, message)`
+- **O que faz:** Destaca visualmente o campo inválido (`.is-invalid`) e preenche a mensagem de erro correspondente abaixo do input.
+
+#### `setFormFeedback(message)`
+- **O que faz:** Exibe ou oculta o alerta resumido `#product-form-feedback` quando há erro de validação ou falha de domínio no envio.
+
+#### `readFormData()`
+- **O que faz:** Coleta os valores atuais dos campos do `<form id="product-form">`.
+
+#### `validateFormData(data)`
+- **O que faz:** Executa as validações no DOM antes de chamar a store (campos obrigatórios `nome`, `marca` e `categoria`, `preco > 0` e `estoque` inteiro `>= 0`).
+
+#### `resetForm()`
+- **O que faz:** Limpa todos os inputs e estados de erro do formulário ao abrir um novo cadastro.
+
+#### `openCreate()`
+- **O que faz:** Atualiza as sugestões de categoria, reseta os campos e abre o modal `<dialog id="product-form-dialog">` para criação de produto.
+
+#### `close()`
+- **O que faz:** Fecha o modal `<dialog id="product-form-dialog">` e limpa quaisquer erros pendentes.
+
+#### `handleSubmit(event)`
+- **O que faz:** Intercepta o envio do formulário, valida os dados no DOM, chama `AmazOFF.store.create(values)`, fecha o modal e sincroniza imediatamente a tabela administrativa e a vitrine pública.
+
+#### `bindEvents()`
+- **O que faz:** Escuta o evento `amazoff:admin-action` para interceptar a ação `'create'`, além do clique no botão fechar/backdrop e do `submit` do formulário.
+
+#### `init()`
+- **O que faz:** Inicializa os ouvintes do módulo de formulário uma única vez no carregamento da página.

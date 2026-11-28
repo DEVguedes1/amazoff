@@ -233,6 +233,13 @@
         return true;
     }
 
+    // Exibe um aviso em alert todo em letras minúsculas para funcionalidades de próximos passos.
+    function notifyUpcomingFeature(message) {
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+            window.alert(String(message || '').toLowerCase());
+        }
+    }
+
     // Roteia as ações da tabela administrativa (criar, editar, estoque e excluir).
     function handleAction(action, productId) {
         if (action === 'delete') {
@@ -245,15 +252,15 @@
         }
 
         if (action === 'create') {
-            setFeedback('info', 'O formulário de cadastro de produto será integrado na próxima etapa.');
+            notifyUpcomingFeature('funcionalidade de cadastro ainda não implementada.');
             return true;
         }
         if (action === 'edit') {
-            setFeedback('info', 'O formulário de edição do produto #' + productId + ' será integrado nas próximas etapas.');
+            notifyUpcomingFeature('funcionalidade de edição ainda não implementada.');
             return true;
         }
         if (action === 'stock') {
-            setFeedback('info', 'O ajuste rápido de estoque do produto #' + productId + ' será integrado nas próximas etapas.');
+            notifyUpcomingFeature('funcionalidade de estoque ainda não implementada.');
             return true;
         }
 
@@ -352,6 +359,7 @@
         createProductRow: createProductRow,
         createProductsTable: createProductsTable,
         dispatchAdminAction: dispatchAdminAction,
+        notifyUpcomingFeature: notifyUpcomingFeature,
         handleDelete: handleDelete,
         handleAction: handleAction,
         render: render,

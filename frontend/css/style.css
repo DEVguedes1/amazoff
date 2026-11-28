@@ -1161,6 +1161,96 @@ dialog.product-detail-dialog::backdrop {
     padding: var(--amz-space-xl);
 }
 
+/* Modal e formulário de cadastro/edição de produto */
+dialog.product-form-dialog {
+    width: min(640px, calc(100vw - 24px));
+    max-height: calc(100vh - 32px);
+    padding: 0;
+    margin: auto;
+    border: 1px solid var(--amz-border-strong);
+    border-radius: var(--amz-radius-none);
+    background-color: var(--amz-page);
+    color: var(--amz-ink);
+    overflow: hidden;
+}
+
+dialog.product-form-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+dialog.product-form-dialog::backdrop {
+    background-color: rgba(15, 17, 17, 0.6);
+}
+
+.product-form {
+    overflow-y: auto;
+    padding: var(--amz-space-xl);
+    display: flex;
+    flex-direction: column;
+    gap: var(--amz-space-lg);
+}
+
+.product-form__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--amz-space-md) var(--amz-space-lg);
+}
+
+.product-form__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--amz-space-xs);
+}
+
+.product-form__field--full {
+    grid-column: 1 / -1;
+}
+
+.product-form__label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amz-ink);
+}
+
+.product-form__textarea {
+    resize: vertical;
+    min-height: 76px;
+}
+
+.form-input.is-invalid {
+    border-color: var(--amz-error);
+    outline: 1px solid var(--amz-error);
+}
+
+.form-error {
+    min-height: 16px;
+    font-size: var(--amz-font-small-size);
+    line-height: 16px;
+    font-weight: 700;
+    color: var(--amz-error);
+}
+
+.form-feedback {
+    margin: 0;
+    padding: var(--amz-space-sm) var(--amz-space-md);
+    border: 1px solid var(--amz-border);
+    border-left: 4px solid var(--amz-error);
+    background-color: #FDF2F2;
+    color: var(--amz-error);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.product-form__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--amz-space-sm);
+    padding-top: var(--amz-space-sm);
+    border-top: 1px solid var(--amz-border);
+}
+
 /* Rodapé no padrão Amazon */
 .site-footer {
     margin-top: auto;
@@ -1253,6 +1343,14 @@ dialog.product-detail-dialog::backdrop {
 
     .admin-new-btn {
         width: 100%;
+    }
+
+    .product-form {
+        padding: var(--amz-space-lg);
+    }
+
+    .product-form__grid {
+        grid-template-columns: 1fr;
     }
 }
 
