@@ -346,6 +346,58 @@
             this._saveToStorage();
             return cloneProduct(newProduct);
         }
+
+        // Atualiza os dados editáveis de um produto existente mantendo o código (id) imutável.
+        update(id, patch) {
+            const numericId = parsePositiveId(id);
+            if (numericId === null) {
+                throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização.');
+            }
+            const index = this._products.findIndex(function (product) {
+                return product.id === numericId;
+            });
+            if (index === -1) {
+                throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização.');
+            }
+            if (!patch || typeof patch !== 'object') {
+                throw createDomainError('VALIDATION_ERROR', 'Campos de atualização inválidos.');
+            }
+
+            const current = this._products[index];
+
+            // RN-03: id do produto é imutável após o cadastro.
+            if (patch.id !== undefined && patch.id !== null && patch.id !== '' && Number(patch.id) !== current.id) {
+                throw createDomainError('IMMUTABLE_ID', 'O código (id) do produto é imutável após o cadastro.');
+            }
+
+            const updated = cloneProduct(current);
+
+            if (Object.prototype.hasOwnProperty.call(patch, 'nome')) {
+                updated.nome = normalizeRequiredText(patch.nome, 'Nome do produto');
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'categoria')) {
+                updated.categoria = normalizeRequiredText(patch.categoria, 'Categoria');
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'marca')) {
+                updated.marca = normalizeRequiredText(patch.marca, 'Marca');
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'preco')) {
+                updated.preco = parseValidPrice(patch.preco);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'estoque')) {
+                updated.estoque = parseValidStock(patch.estoque);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'descricao')) {
+                updated.descricao = typeof patch.descricao === 'string' ? patch.descricao.trim() : '';
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'imagem')) {
+                updated.imagem = typeof patch.imagem === 'string' ? patch.imagem.trim() : '';
+            }
+
+            this._products[index] = updated;
+            this._saveToStorage();
+            return cloneProduct(updated);
+        }
     }
 
     const storeInstance = new ProductStore();

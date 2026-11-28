@@ -3,6 +3,7 @@
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     let initialized = false;
+    let editingProductId = null;
 
     const FIELD_IDS = {
         nome: 'product-name',
@@ -216,12 +217,9 @@
 
     // Prepara o formulário limpo e abre o modal para cadastrar um novo produto.
     function openCreate() {
+        editingProductId = null;
         resetForm();
-
-        const titleEl = getElement('product-form-title');
-        if (titleEl) {
-            titleEl.textContent = 'Novo produto';
-        }
+        setFormMode('create');
 
         const dialog = getElement('product-form-dialog');
         if (dialog) {
@@ -239,8 +237,95 @@
         return true;
     }
 
-    // Fecha o modal de cadastro de produto e limpa mensagens de erro pendentes.
+    // Retorna o código do produto atualmente carregado em edição ou null no modo cadastro.
+    function getEditingProductId() {
+        return editingProductId;
+    }
+
+    // Configura título, botão de envio e exibição do código imutável conforme o modo do formulário.
+    function setFormMode(mode, productId) {
+        const isEdit = mode === 'edit';
+        const titleEl = getElement('product-form-title');
+        if (titleEl) {
+            titleEl.textContent = isEdit ? 'Editar produto #' + productId : 'Novo produto';
+        }
+
+        const submitEl = getElement('product-form-submit');
+        if (submitEl) {
+            submitEl.textContent = isEdit ? 'Salvar alterações' : 'Salvar produto';
+        }
+
+        const idField = getElement('product-id-field');
+        const idInput = getElement('product-id');
+        if (idField) {
+            idField.hidden = !isEdit;
+        }
+        if (idInput) {
+            idInput.value = isEdit ? '#' + productId : '';
+        }
+    }
+
+    // Preenche os campos do formulário com os dados atuais do produto selecionado.
+    function fillForm(product) {
+        if (!product || typeof product !== 'object') {
+            return;
+        }
+        const values = {
+            nome: product.nome || '',
+            marca: product.marca || '',
+            categoria: product.categoria || '',
+            preco: product.preco !== undefined && product.preco !== null ? String(product.preco) : '',
+            estoque: product.estoque !== undefined && product.estoque !== null ? String(product.estoque) : '',
+            imagem: product.imagem || '',
+            descricao: product.descricao || ''
+        };
+
+        Object.keys(FIELD_IDS).forEach(function (key) {
+            const input = getElement(FIELD_IDS[key]);
+            if (input) {
+                input.value = values[key];
+            }
+        });
+    }
+
+    // Carrega o produto selecionado na store e abre o modal preenchido para edição.
+    function openEdit(productId) {
+        if (!namespace.store || typeof namespace.store.getById !== 'function') {
+            return false;
+        }
+
+        const product = namespace.store.getById(productId);
+        if (!product) {
+            if (namespace.admin && typeof namespace.admin.setFeedback === 'function') {
+                namespace.admin.setFeedback('error', 'Produto não encontrado para edição.');
+            }
+            return false;
+        }
+
+        editingProductId = product.id;
+        resetForm();
+        setFormMode('edit', product.id);
+        fillForm(product);
+
+        const dialog = getElement('product-form-dialog');
+        if (dialog) {
+            if (typeof dialog.showModal === 'function') {
+                if (!dialog.open) {
+                    dialog.showModal();
+                }
+            } else {
+                dialog.open = true;
+                if (typeof dialog.setAttribute === 'function') {
+                    dialog.setAttribute('open', '');
+                }
+            }
+        }
+        return true;
+    }
+
+    // Fecha o modal de cadastro ou edição e limpa o estado pendente do formulário.
     function close() {
+        editingProductId = null;
         const dialog = getElement('product-form-dialog');
         if (dialog) {
             if (typeof dialog.close === 'function' && dialog.open) {
@@ -259,7 +344,7 @@
         clearFieldErrors();
     }
 
-    // Valida os dados do formulário no submit, cadastra o produto na store e atualiza as telas.
+    // Valida os dados do formulário no submit, cria ou atualiza o produto na store e atualiza a tela.
     function handleSubmit(event) {
         if (event && typeof event.preventDefault === 'function') {
             event.preventDefault();
@@ -277,16 +362,29 @@
             return false;
         }
 
-        if (!namespace.store || typeof namespace.store.create !== 'function') {
+        if (!namespace.store) {
             setFormFeedback('Serviço de armazenamento indisponível.');
             return false;
         }
 
-        let createdProduct;
+        const targetEditId = editingProductId;
+        let savedProduct;
         try {
-            createdProduct = namespace.store.create(validation.values);
+            if (targetEditId !== null) {
+                if (typeof namespace.store.update !== 'function') {
+                    setFormFeedback('Atualização de produto indisponível.');
+                    return false;
+                }
+                savedProduct = namespace.store.update(targetEditId, validation.values);
+            } else {
+                if (typeof namespace.store.create !== 'function') {
+                    setFormFeedback('Serviço de armazenamento indisponível.');
+                    return false;
+                }
+                savedProduct = namespace.store.create(validation.values);
+            }
         } catch (err) {
-            setFormFeedback(err && err.message ? err.message : 'Não foi possível cadastrar o produto.');
+            setFormFeedback(err && err.message ? err.message : 'Não foi possível salvar o produto.');
             return false;
         }
 
@@ -294,9 +392,10 @@
 
         if (namespace.admin) {
             if (typeof namespace.admin.setFeedback === 'function') {
+                const actionVerb = targetEditId !== null ? 'atualizado' : 'cadastrado';
                 namespace.admin.setFeedback(
                     'success',
-                    'Produto "' + createdProduct.nome + '" (#' + createdProduct.id + ') cadastrado com sucesso.'
+                    'Produto "' + savedProduct.nome + '" (#' + savedProduct.id + ') ' + actionVerb + ' com sucesso.'
                 );
             }
             if (typeof namespace.admin.render === 'function') {
@@ -316,17 +415,26 @@
         return true;
     }
 
-    // Registra os ouvintes do modal, do formulário e da ação create vinda da aba administrativa.
+    // Registra os ouvintes do modal, do formulário e das ações create/edit vindas da aba administrativa.
     function bindEvents() {
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('amazoff:admin-action', function (event) {
-                if (!event || !event.detail || event.detail.action !== 'create') {
+                if (!event || !event.detail) {
                     return;
                 }
-                if (typeof event.preventDefault === 'function') {
-                    event.preventDefault();
+                if (event.detail.action === 'create') {
+                    if (typeof event.preventDefault === 'function') {
+                        event.preventDefault();
+                    }
+                    openCreate();
+                    return;
                 }
-                openCreate();
+                if (event.detail.action === 'edit') {
+                    if (typeof event.preventDefault === 'function') {
+                        event.preventDefault();
+                    }
+                    openEdit(event.detail.productId);
+                }
             });
         }
 
@@ -380,6 +488,9 @@
     const productFormApi = {
         getExistingCategories: getExistingCategories,
         renderCategoryOptions: renderCategoryOptions,
+        getEditingProductId: getEditingProductId,
+        setFormMode: setFormMode,
+        fillForm: fillForm,
         clearFieldErrors: clearFieldErrors,
         showFieldError: showFieldError,
         setFormFeedback: setFormFeedback,
@@ -387,6 +498,7 @@
         validateFormData: validateFormData,
         resetForm: resetForm,
         openCreate: openCreate,
+        openEdit: openEdit,
         close: close,
         handleSubmit: handleSubmit,
         bindEvents: bindEvents,

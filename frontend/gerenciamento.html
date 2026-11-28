@@ -117,6 +117,17 @@
 
         <form id="product-form" class="product-form" novalidate>
             <div class="product-form__grid">
+                <div id="product-id-field" class="product-form__field product-form__field--full" hidden>
+                    <label class="product-form__label" for="product-id">Código do produto (imutável)</label>
+                    <input
+                        id="product-id"
+                        class="form-input form-input--readonly"
+                        type="text"
+                        name="id"
+                        readonly
+                    >
+                </div>
+
                 <div class="product-form__field product-form__field--full">
                     <label class="product-form__label" for="product-name">Nome do produto *</label>
                     <input
@@ -217,7 +228,7 @@
 
             <div class="product-form__actions">
                 <button type="button" class="btn btn--secondary" data-close-product-form>Cancelar</button>
-                <button type="submit" class="btn btn--buy">Salvar produto</button>
+                <button type="submit" id="product-form-submit" class="btn btn--buy">Salvar produto</button>
             </div>
         </form>
     </dialog>

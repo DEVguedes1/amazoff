@@ -236,3 +236,32 @@ Adicionada a barra de busca em `gerenciamento.html` (`#admin-search-form`) para 
 
 #### `clearSearch()`
 - **O que faz:** Limpa o termo de busca, redefine o critério para `'todos'` e exibe novamente todos os produtos cadastrados.
+
+---
+
+## Atualizações do Passo 8 (Edição de Produto)
+
+### `frontend/js/store.js`
+
+#### `ProductStore.prototype.update(id, patch)`
+- **O que faz:** Atualiza os atributos editáveis de um produto já existente em memória, preservando o `id` imutável e os demais metadados/avaliações.
+- **Como funciona:** Localiza o produto pelo `id` (lançando `NOT_FOUND` caso não exista), rejeita tentativas de alteração de `id` (`IMMUTABLE_ID`), valida os campos informados (`nome`, `categoria`, `marca`, `preco`, `estoque`, `descricao`, `imagem`), grava a atualização em `this._products` e sincroniza o `sessionStorage` via `_saveToStorage()`.
+
+---
+
+### `frontend/js/product-form.js`
+
+#### `getEditingProductId()`
+- **O que faz:** Retorna o `id` do produto atualmente carregado no formulário de edição, ou `null` quando o modal está em modo de criação.
+
+#### `setFormMode(mode, productId)`
+- **O que faz:** Alterna o texto do cabeçalho do modal, o rótulo do botão de envio e a exibição do campo somente leitura `#product-id-field` entre cadastro e edição.
+
+#### `fillForm(product)`
+- **O que faz:** Preenche todos os inputs editáveis do formulário com os dados atuais do produto selecionado.
+
+#### `openEdit(productId)`
+- **O que faz:** Busca o produto pelo `id` na store, exibe erro caso não seja encontrado, carrega seus dados no formulário em modo edição e abre `#product-form-dialog`.
+
+#### `handleSubmit(event)` *(atualização)*
+- **O que faz:** Após validar no DOM, decide entre chamar `store.update(editingProductId, values)` (no modo edição) ou `store.create(values)` (no modo cadastro), exibindo feedback correspondente e atualizando a tabela administrativa.

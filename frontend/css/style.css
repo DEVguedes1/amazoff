@@ -1239,6 +1239,12 @@ dialog.product-form-dialog::backdrop {
     outline: 1px solid var(--amz-error);
 }
 
+.form-input--readonly {
+    background-color: #F0F2F2;
+    color: var(--amz-muted);
+    cursor: not-allowed;
+}
+
 .form-error {
     min-height: 16px;
     font-size: var(--amz-font-small-size);
