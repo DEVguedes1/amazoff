@@ -17,4 +17,12 @@ Os requisitos oficiais considerados nesta revisão foram transcritos pela equipe
 
 ## Histórico
 
+### Registro de assistência na ED-005
+
+- Data: 2026-11-28
+- Desenvolvedor: Adones Gomes
+- Ferramenta: Codex
+- Escopo: implementação e revisão de inserção, busca e remoção na ABB Java, com verificação mínima das operações.
+- Arquivos: `BuscaBinaria.java`, `docs/structures/README.md` e este registro.
+
 [`../prompts/AI_PROMPTS.md`](../prompts/AI_PROMPTS.md) e `../prompts/prompt_inicial.md` preservam prompts anteriores, alguns baseados em propostas antigas. São arquivo histórico, não fonte normativa; conflitos devem ser resolvidos a favor da especificação integrada e dos requisitos oficiais confirmados pela equipe.
