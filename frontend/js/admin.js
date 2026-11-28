@@ -311,7 +311,7 @@
         target.appendChild(createProductsTable(items));
     }
 
-    // Vincula eventos de clique nos botões administrativos e atualização ao trocar de visão.
+    // Vincula eventos de clique nos botões administrativos da página.
     function bindEvents() {
         const adminRoot = getElement('admin-root');
         if (adminRoot && typeof adminRoot.addEventListener === 'function') {
@@ -325,14 +325,6 @@
                 const action = actionTrigger.getAttribute('data-admin-action');
                 const productId = actionTrigger.getAttribute('data-product-id');
                 handleAction(action, productId);
-            });
-        }
-
-        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-            window.addEventListener('amazoff:viewchange', function (event) {
-                if (event && event.detail && event.detail.view === 'gerenciamento') {
-                    render();
-                }
             });
         }
     }

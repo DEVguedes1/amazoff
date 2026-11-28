@@ -163,3 +163,41 @@ Este documento registra as funções e trechos de código adicionados ao fronten
 
 #### `init()`
 - **O que faz:** Inicializa os ouvintes do módulo de formulário uma única vez no carregamento da página.
+
+---
+
+## Separação em Páginas (`index.html` e `gerenciamento.html`) + Persistência de Sessão
+
+A aplicação passou a operar com duas páginas independentes na raiz de `frontend/`:
+- **`index.html` (Home):** exclusiva para a **Vitrine / Catálogo**, busca, filtros por categoria e modal de detalhes/avaliações.
+- **`gerenciamento.html`:** página dedicada ao **Gerenciamento**, com tabela administrativa, exclusão e modal de cadastro.
+
+### `frontend/js/store.js`
+
+#### `getDefaultStorage()`
+- **O que faz:** Obtém com segurança o objeto `sessionStorage` do navegador quando disponível.
+- **Como funciona:** Executa a leitura dentro de `try/catch` para não falhar em ambientes restritos ou testes no Node, retornando `null` caso não exista.
+
+#### `ProductStore.prototype._loadFromStorage()`
+- **O que faz:** Restaura a lista de produtos gravada na sessão atual ao abrir outra página ou recarregar com F5.
+- **Como funciona:** Lê `amazoff:products:v1` do `sessionStorage`, faz `JSON.parse`, valida que todos os itens possuem `id` inteiro positivo e `nome` em texto e retorna cópias clonadas; se estiver vazio ou corrompido, retorna `null` para usar o seed inicial.
+
+#### `ProductStore.prototype._saveToStorage()`
+- **O que faz:** Espelha o array em memória `this._products` no `sessionStorage` após cada alteração (`create`, `remove`, `addReview`).
+- **Como funciona:** Serializa `this._products` com `JSON.stringify` dentro de `try/catch` para garantir que alterações feitas em `gerenciamento.html` permaneçam visíveis em `index.html` e após F5.
+
+---
+
+### `frontend/js/app.js`
+
+#### `getCurrentPage()`
+- **O que faz:** Identifica qual página está aberta (`'gerenciamento'` ou `'vitrine'`) a partir de `window.location.pathname`.
+
+#### `scrollToTop(event)`
+- **O que faz:** Intercepta o clique no link `"Voltar ao topo"` do rodapé e rola suavemente para o topo da página sem alterar a URL.
+
+#### `bindEvents()`
+- **O que faz:** Registra o ouvinte delegado de clique para `.back-to-top-link` compartilhado entre as duas páginas.
+
+#### `init()`
+- **O que faz:** Inicializa os comportamentos compartilhados da página uma única vez no carregamento.

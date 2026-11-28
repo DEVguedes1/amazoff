@@ -313,6 +313,8 @@ a:hover {
 }
 
 .subnav-item {
+    display: inline-flex;
+    align-items: center;
     appearance: none;
     background: transparent;
     border: 1px solid transparent;
@@ -323,11 +325,14 @@ a:hover {
     font-weight: 400;
     line-height: 18px;
     padding: 6px 10px;
+    text-decoration: none;
     cursor: pointer;
 }
 
 .subnav-item:hover {
     border-color: var(--amz-page);
+    color: var(--amz-page);
+    text-decoration: none;
 }
 
 .subnav-item:focus-visible {

@@ -375,19 +375,10 @@
         target.appendChild(grid);
     }
 
-    function ensureVitrineActive() {
-        if (namespace.app && typeof namespace.app.getCurrentView === 'function' && typeof namespace.app.navigate === 'function') {
-            if (namespace.app.getCurrentView() !== 'vitrine') {
-                namespace.app.navigate('vitrine', { updateHash: true });
-            }
-        }
-    }
-
     function bindEvents() {
         const searchInput = getElement('catalog-search-input');
         if (searchInput) {
             searchInput.addEventListener('input', function (event) {
-                ensureVitrineActive();
                 setFilters({ search: event.target.value });
             });
         }
@@ -395,7 +386,6 @@
         const categorySelect = getElement('catalog-category-select');
         if (categorySelect) {
             categorySelect.addEventListener('change', function (event) {
-                ensureVitrineActive();
                 setFilters({ categoria: event.target.value });
             });
         }
@@ -404,7 +394,6 @@
         if (searchForm) {
             searchForm.addEventListener('submit', function (event) {
                 event.preventDefault();
-                ensureVitrineActive();
                 setFilters({
                     search: searchInput ? searchInput.value : filterState.search,
                     categoria: categorySelect ? categorySelect.value : filterState.categoria
@@ -442,15 +431,6 @@
                 const productId = detailTrigger.getAttribute('data-open-details');
                 if (productId && namespace.productDetails && typeof namespace.productDetails.open === 'function') {
                     namespace.productDetails.open(productId);
-                }
-            });
-        }
-
-        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-            window.addEventListener('amazoff:viewchange', function (event) {
-                if (event && event.detail && event.detail.view === 'vitrine') {
-                    populateCategories();
-                    render();
                 }
             });
         }

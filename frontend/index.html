@@ -9,15 +9,13 @@
     <script defer src="js/store.js"></script>
     <script defer src="js/catalog.js"></script>
     <script defer src="js/product-details.js"></script>
-    <script defer src="js/admin.js"></script>
-    <script defer src="js/product-form.js"></script>
     <script defer src="js/app.js"></script>
 </head>
 <body id="top">
     <header class="site-header">
         <div class="header-belt">
             <div class="container header-belt__inner">
-                <a href="#vitrine" class="brand header-hit" data-view-target="vitrine">
+                <a href="index.html" class="brand header-hit">
                     <span class="brand-wordmark">amaz<span class="brand-accent">off</span></span>
                     <span class="brand-smile" aria-hidden="true"></span>
                 </a>
@@ -61,21 +59,19 @@
 
         <nav class="header-subnav" aria-label="Navegação principal">
             <div class="container header-subnav__inner">
-                <button
-                    type="button"
+                <a
+                    href="index.html"
                     class="subnav-item is-active"
-                    data-view="vitrine"
                     aria-current="page"
                 >
                     Vitrine / Catálogo
-                </button>
-                <button
-                    type="button"
+                </a>
+                <a
+                    href="gerenciamento.html"
                     class="subnav-item"
-                    data-view="gerenciamento"
                 >
                     Gerenciamento
-                </button>
+                </a>
             </div>
         </nav>
     </header>
@@ -85,7 +81,6 @@
             <section
                 id="view-vitrine"
                 class="view-section"
-                data-view-section="vitrine"
                 aria-labelledby="vitrine-heading"
             >
                 <header class="view-header">
@@ -108,23 +103,6 @@
                 </div>
 
                 <div id="catalog-root" class="catalog-root" aria-live="polite"></div>
-            </section>
-
-            <section
-                id="view-gerenciamento"
-                class="view-section"
-                data-view-section="gerenciamento"
-                aria-labelledby="gerenciamento-heading"
-                hidden
-            >
-                <header class="view-header">
-                    <h1 id="gerenciamento-heading" class="view-title">Gerenciamento</h1>
-                    <p class="view-subtitle">
-                        Visão administrativa para cadastro, edição, exclusão de produtos e controle de estoque.
-                    </p>
-                </header>
-
-                <div id="admin-root" class="admin-root" aria-live="polite"></div>
             </section>
         </div>
     </main>
@@ -185,128 +163,6 @@
         </div>
     </dialog>
 
-    <dialog
-        id="product-form-dialog"
-        class="product-form-dialog"
-        aria-labelledby="product-form-title"
-    >
-        <div class="detail-dialog__header">
-            <span id="product-form-title" class="detail-dialog__code">Novo produto</span>
-            <button
-                type="button"
-                class="detail-dialog__close"
-                data-close-product-form
-                aria-label="Fechar formulário de produto"
-            >
-                Fechar
-            </button>
-        </div>
-
-        <form id="product-form" class="product-form" novalidate>
-            <div class="product-form__grid">
-                <div class="product-form__field product-form__field--full">
-                    <label class="product-form__label" for="product-name">Nome do produto *</label>
-                    <input
-                        id="product-name"
-                        class="form-input"
-                        type="text"
-                        name="nome"
-                        placeholder="Ex.: Monitor UltraWide 29"
-                        required
-                    >
-                    <span id="error-product-nome" class="form-error" aria-live="polite"></span>
-                </div>
-
-                <div class="product-form__field">
-                    <label class="product-form__label" for="product-brand">Marca *</label>
-                    <input
-                        id="product-brand"
-                        class="form-input"
-                        type="text"
-                        name="marca"
-                        placeholder="Ex.: TechNova"
-                        required
-                    >
-                    <span id="error-product-marca" class="form-error" aria-live="polite"></span>
-                </div>
-
-                <div class="product-form__field">
-                    <label class="product-form__label" for="product-category">Categoria *</label>
-                    <input
-                        id="product-category"
-                        class="form-input"
-                        type="text"
-                        name="categoria"
-                        list="product-category-options"
-                        placeholder="Ex.: Eletrônicos"
-                        required
-                    >
-                    <datalist id="product-category-options"></datalist>
-                    <span id="error-product-categoria" class="form-error" aria-live="polite"></span>
-                </div>
-
-                <div class="product-form__field">
-                    <label class="product-form__label" for="product-price">Preço (R$) *</label>
-                    <input
-                        id="product-price"
-                        class="form-input"
-                        type="number"
-                        name="preco"
-                        min="0.01"
-                        step="0.01"
-                        placeholder="0.00"
-                        required
-                    >
-                    <span id="error-product-preco" class="form-error" aria-live="polite"></span>
-                </div>
-
-                <div class="product-form__field">
-                    <label class="product-form__label" for="product-stock">Estoque inicial *</label>
-                    <input
-                        id="product-stock"
-                        class="form-input"
-                        type="number"
-                        name="estoque"
-                        min="0"
-                        step="1"
-                        placeholder="0"
-                        required
-                    >
-                    <span id="error-product-estoque" class="form-error" aria-live="polite"></span>
-                </div>
-
-                <div class="product-form__field product-form__field--full">
-                    <label class="product-form__label" for="product-image">URL da imagem (opcional)</label>
-                    <input
-                        id="product-image"
-                        class="form-input"
-                        type="url"
-                        name="imagem"
-                        placeholder="https://..."
-                    >
-                </div>
-
-                <div class="product-form__field product-form__field--full">
-                    <label class="product-form__label" for="product-description">Descrição (opcional)</label>
-                    <textarea
-                        id="product-description"
-                        class="form-input product-form__textarea"
-                        name="descricao"
-                        rows="3"
-                        placeholder="Detalhes e especificações do produto..."
-                    ></textarea>
-                </div>
-            </div>
-
-            <p id="product-form-feedback" class="form-feedback" role="alert" hidden></p>
-
-            <div class="product-form__actions">
-                <button type="button" class="btn btn--secondary" data-close-product-form>Cancelar</button>
-                <button type="submit" class="btn btn--buy">Salvar produto</button>
-            </div>
-        </form>
-    </dialog>
-
     <footer class="site-footer">
         <div class="footer-back-to-top">
             <div class="container">
@@ -315,7 +171,7 @@
         </div>
         <div class="footer-bottom">
             <div class="container footer-bottom__inner">
-                <span>AmazOFF &bull; Estrutura base HTML, CSS e navegação SPA</span>
+                <span>AmazOFF &bull; Vitrine / Catálogo</span>
             </div>
         </div>
     </footer>

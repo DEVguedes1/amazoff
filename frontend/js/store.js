@@ -2,6 +2,7 @@
     'use strict';
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
+    const STORAGE_KEY = 'amazoff:products:v1';
     let dataModule = namespace.data;
 
     if (!dataModule && typeof require === 'function') {
@@ -70,6 +71,18 @@
         return numeric;
     }
 
+    // Retorna sessionStorage quando disponível no navegador, com fallback seguro para null.
+    function getDefaultStorage() {
+        try {
+            if (typeof global !== 'undefined' && global.sessionStorage) {
+                return global.sessionStorage;
+            }
+        } catch (err) {
+            return null;
+        }
+        return null;
+    }
+
     function parsePositiveId(id) {
         if (id === undefined || id === null || id === '') {
             return null;
@@ -82,17 +95,62 @@
     }
 
     /**
-     * Store em memória para catálogo, filtros, avaliações e gerenciamento.
+     * Store em memória com espelhamento em sessionStorage para manter estado entre páginas e F5.
      */
     class ProductStore {
         constructor(options) {
             const config = options || {};
-            const source = Array.isArray(config.initialProducts)
-                ? config.initialProducts
-                : dataModule.cloneInitialProducts();
+            const hasCustomProducts = Array.isArray(config.initialProducts);
+            this._storage = Object.prototype.hasOwnProperty.call(config, 'storage')
+                ? config.storage
+                : (hasCustomProducts ? null : getDefaultStorage());
+
+            let source;
+            if (hasCustomProducts) {
+                source = config.initialProducts;
+            } else {
+                const stored = this._loadFromStorage();
+                source = stored || dataModule.cloneInitialProducts();
+            }
+
             this._products = source.map(cloneProduct);
             this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
+        }
+
+        // Carrega os produtos persistidos na sessão do navegador, validando sua integridade.
+        _loadFromStorage() {
+            if (!this._storage || typeof this._storage.getItem !== 'function') {
+                return null;
+            }
+            try {
+                const raw = this._storage.getItem(STORAGE_KEY);
+                if (!raw) {
+                    return null;
+                }
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) {
+                    return null;
+                }
+                const valid = parsed.every(function (item) {
+                    return item && typeof item === 'object' && parsePositiveId(item.id) !== null && typeof item.nome === 'string';
+                });
+                return valid ? parsed.map(cloneProduct) : null;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        // Salva o estado atual dos produtos no sessionStorage para manter alterações entre páginas e F5.
+        _saveToStorage() {
+            if (!this._storage || typeof this._storage.setItem !== 'function') {
+                return;
+            }
+            try {
+                this._storage.setItem(STORAGE_KEY, JSON.stringify(this._products));
+            } catch (err) {
+                // Ignora falhas de quota ou restrição de storage sem quebrar o fluxo em memória
+            }
         }
 
         // Calcula o próximo código numérico sequencial disponível para novos produtos.
@@ -219,6 +277,7 @@
             };
 
             product.reviews.push(newReview);
+            this._saveToStorage();
             return cloneReview(newReview);
         }
 
@@ -235,6 +294,7 @@
                 return false;
             }
             this._products.splice(index, 1);
+            this._saveToStorage();
             return true;
         }
 
@@ -283,6 +343,7 @@
             };
 
             this._products.push(newProduct);
+            this._saveToStorage();
             return cloneProduct(newProduct);
         }
     }
