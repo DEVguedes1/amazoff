@@ -45,6 +45,8 @@ O Projeto 3 exige ABB para organização/listagem crescente por código e tabela
 
 ## Complexidades esperadas
 
+`BuscaBinaria`, no módulo Java `amazoff-backend`, implementa inserção, busca e remoção por código. A inserção devolve `false` para duplicatas. Busca e remoção devolvem a referência original do produto ou `null` para um código válido ausente. As operações rejeitam códigos inválidos e mantêm a contagem de elementos. Em uma remoção com dois filhos, a árvore usa o sucessor em ordem crescente para preservar a ordenação.
+
 Se `h` é a altura da ABB: busca/inserção/remoção custam O(h), O(log n) quando a árvore tem altura logarítmica e O(n) no pior caso degenerado. In-order custa O(n). Hash tem O(1) esperado sob distribuição adequada e O(n) no pior caso de colisões. Rehash custa O(n) quando ocorrer. Não se promete balanceamento automático.
 
 ## Consistência operacional
