@@ -4,76 +4,65 @@ import com.github.f4b6a3.uuid.UuidCreator;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 
 public class Carrinho {
+
     private String id;
-    private Cliente cliente;
+    private String clienteId;
     private Instant criadoEm;
     private Instant atualizadoEm;
     private Instant expiraEm;
-    private ArrayList<itemCarrinho> items;
+    private List<ItemCarrinho> itens;
     private Status status;
+    private long versao;
 
     public Carrinho() {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
+        this.criadoEm = Instant.now();
+        this.atualizadoEm = this.criadoEm;
+        this.itens = new ArrayList<>();
+        this.versao = 0L;
     }
 
-    public Carrinho(Cliente cliente, Instant criadoEm, Instant atualizadoEm,
-                    Instant expiraEm, ArrayList<itemCarrinho> items, Status status) {
+    public Carrinho(String clienteId, Instant expiraEm, Status status) {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
-        this.cliente = cliente;
-        this.criadoEm = criadoEm;
-        this.atualizadoEm = atualizadoEm;
+        this.clienteId = clienteId;
+        this.criadoEm = Instant.now();
+        this.atualizadoEm = this.criadoEm;
         this.expiraEm = expiraEm;
-        this.items = items;
+        this.itens = new ArrayList<>();
         this.status = status;
+        this.versao = 0L;
     }
 
-    public String getId() {
-        return id;
+    public String getId() { return id; }
+
+    public String getClienteId() { return clienteId; }
+    public void setClienteId(String clienteId) {
+        this.clienteId = clienteId;
     }
 
-    public Cliente getCliente() {
-        return cliente;
-    }
+    public Instant getCriadoEm() { return criadoEm; }
 
-    public void setCliente(Cliente cliente) {
-        this.cliente = cliente;
-    }
-
-    public Instant getCriadoEm() {
-        return criadoEm;
-    }
-
-    public Instant getAtualizadoEm() {
-        return atualizadoEm;
-    }
-
+    public Instant getAtualizadoEm() { return atualizadoEm; }
     public void setAtualizadoEm(Instant atualizadoEm) {
         this.atualizadoEm = atualizadoEm;
     }
 
-    public Instant getExpiraEm() {
-        return expiraEm;
-    }
-
+    public Instant getExpiraEm() { return expiraEm; }
     public void setExpiraEm(Instant expiraEm) {
         this.expiraEm = expiraEm;
     }
 
-    public ArrayList<itemCarrinho> getItems() {
-        return items;
+    public List<ItemCarrinho> getItens() { return itens; }
+    public void setItens(List<ItemCarrinho> itens) {
+        this.itens = new ArrayList<>(itens);
     }
 
-    public void setItems(ArrayList<itemCarrinho> items) {
-        this.items = items;
-    }
+    public Status getStatus() { return status; }
+    public void setStatus(Status status) { this.status = status; }
 
-    public Status getStatus() {
-        return status;
-    }
-
-    public void setStatus(Status status) {
-        this.status = status;
-    }
+    public long getVersao() { return versao; }
+    public void setVersao(long versao) { this.versao = versao; }
 }

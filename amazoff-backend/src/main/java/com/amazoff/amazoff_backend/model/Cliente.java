@@ -3,27 +3,31 @@ package com.amazoff.amazoff_backend.model;
 import com.github.f4b6a3.uuid.UuidCreator;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 
 public class Cliente {
     private String id;
     private String email;
     private String senhaHash;
-    private HashMap<String,String> accessData;
+    private HashMap<String,String> dadosAcesso;
     private Instant criadoEm;
     private Instant atualizadoEm;
+    private ArrayList<Endereco> enderecos;
 
     public Cliente() {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
-    public Cliente(String email, String senhaHash, HashMap<String, String> accessData,
-                   Instant criadoEm) {
+    public Cliente(String email, String senhaHash, HashMap<String, String> dadosAcesso,
+                   Instant criadoEm, Instant atualizadoEm, ArrayList<Endereco> enderecos) {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.email = email;
         this.senhaHash = senhaHash;
-        this.accessData = accessData;
+        this.dadosAcesso = dadosAcesso;
         this.criadoEm = criadoEm;
+        this.atualizadoEm = atualizadoEm;
+        this.enderecos = enderecos;
     }
 
     public String getId() {
@@ -50,12 +54,12 @@ public class Cliente {
         this.senhaHash = senhaHash;
     }
 
-    public HashMap<String, String> getAccessData() {
-        return accessData;
+    public HashMap<String, String> getDadosAcesso() {
+        return dadosAcesso;
     }
 
-    public void setAccessData(HashMap<String, String> accessData) {
-        this.accessData = accessData;
+    public void setDadosAcesso(HashMap<String, String> dadosAcesso) {
+        this.dadosAcesso = dadosAcesso;
     }
 
     public Instant getCriadoEm() {
@@ -68,5 +72,13 @@ public class Cliente {
 
     public void setAtualizadoEm(Instant atualizadoEm) {
         this.atualizadoEm = atualizadoEm;
+    }
+
+    public ArrayList<Endereco> getEnderecos() {
+        return enderecos;
+    }
+
+    public void setEnderecos(ArrayList<Endereco> enderecos) {
+        this.enderecos = enderecos;
     }
 }

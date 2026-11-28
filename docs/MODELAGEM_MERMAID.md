@@ -1,6 +1,6 @@
-# Diagramas do AmazOFF
+# Modelagem do AmazOFF
 
-Os diagramas abaixo resumem a separação por disciplina. A especificação detalhada de entidades, atributos, operações, agregados e pendências está em [`specification/README.md`](specification/README.md). A distribuição de bancos permanece proposta até aprovação.
+Os diagramas abaixo apresentam as entregas separadas. O modelo detalhado, regras, operações e decisões pendentes estão em [`docs/specification/README.md`](specification/README.md). A distribuição de bancos é apenas uma proposta, ainda sem aprovação.
 
 ## Entregas separadas
 
@@ -8,124 +8,138 @@ Os diagramas abaixo resumem a separação por disciplina. A especificação deta
 flowchart LR
   subgraph TW[Tecnologias Web]
     U[Interface] --> JS[Serviços JavaScript]
-    JS --> MEM[(Arrays e objetos em memória)]
+    JS --> MEM[(Vetores e objetos em memória)]
     JS --> U
   end
   subgraph ED[Estrutura de Dados]
-    IM[InventoryManager] --> ABB[ABB própria]
-    IM --> HASH[Tabela hash própria]
+    IM[Gerenciador de Estoque] --> ABB[Árvore de Busca Binária própria]
+    IM --> HASH[Tabela Hash própria]
   end
   subgraph BD[Banco de Dados II]
-    CLI[Terminal e menus] --> SVC[Serviços]
-    SVC --> REPO[DAO / Repository]
-    REPO --> M[(MongoDB proposto)]
-    REPO --> R[(Riak proposto)]
-    REPO --> C[(Cassandra proposto)]
+    CLI[Terminal e menus] --> CASOS[Operações conceituais]
+    CASOS --> CONTRATOS[Contratos de leitura e escrita]
+    CONTRATOS -. bancos ainda não aprovados .-> MDB[(MongoDB proposto)]
+    CONTRATOS -. bancos ainda não aprovados .-> RIAK[(Riak proposto)]
+    CONTRATOS -. bancos ainda não aprovados .-> CASS[(Cassandra proposto)]
   end
 ```
 
-## Modelo conceitual
+As operações e contratos BD são descritos para orientar trabalho futuro; este diagrama não afirma que essas camadas ou integrações estejam implementadas.
+
+## Modelo conceitual da Aplicação Azul
 
 ```mermaid
 erDiagram
-  PRODUCT ||--o{ REVIEW : receives
-  CUSTOMER ||--o{ ADDRESS : has
-  CUSTOMER ||--o{ CART : owns
-  CART ||--o{ CART_ITEM : contains
-  PRODUCT ||--o{ CART_ITEM : referenced_by
-  PRODUCT ||--o{ PRODUCT_METRIC_DAILY : measured_by
+  CLIENTE ||--o{ ENDERECO : contem
+  CLIENTE ||--o{ CARRINHO : possui
+  CARRINHO ||--o{ ITEM_CARRINHO : contem
+  PRODUTO ||--o{ AVALIACAO : recebe
+  PRODUTO ||--o{ ITEM_CARRINHO : referenciado_por
+  PRODUTO ||--o{ EVENTO_METRICA_PRODUTO : origina
+  PRODUTO ||--o{ METRICA_DIARIA_PRODUTO : agregado_em
 ```
 
-Cada `productId` em Review, CartItem e métricas referencia exatamente `Product.id`. Em Estrutura de Dados, a chave “código” da busca é o próprio `Product.id`, sem outro atributo identificador.
+`Endereco` pertence ao agregado `Cliente`; `ItemCarrinho` pertence ao agregado `Carrinho`. Carrinho guarda `clienteId`; ItemCarrinho, Avaliacao, EventoMetricaProduto e MetricaDiariaProduto guardam `produtoId`. São referências por identificador, não cópias do objeto completo. A cardinalidade zero para muitos permite que um Cliente ainda não tenha endereços ou carrinhos e que Produto ainda não tenha avaliações, itens referenciadores ou métricas.
 
-### Entidades e atributos do domínio
+## Atributos e responsabilidades
 
-O identificador interno de todo produto é unicamente `Product.id`. Na atividade ED, a expressão “código do produto” refere-se ao mesmo `id`, usado como chave da ABB e da tabela hash. Não existe campo `codigo` adicional. Referências como `productId` abaixo armazenam o valor de `Product.id`; não são uma segunda identidade.
+| Modelo | Atributos lógicos | Responsabilidade e relações |
+|---|---|---|
+| Cliente | `id: String`; `email: String`; `senhaHash: String`; `dadosAcesso: Map<String,String>`; `criadoEm: Instant`; `atualizadoEm: Instant`; `enderecos: Endereco[]` | Raiz do agregado que controla seus endereços. Email único é recomendação a confirmar. `dadosAcesso` não duplica email, senha/hash ou endereço. |
+| Endereco | `id: String`; `destinatario: String`; `rua: String`; `numero: String`; `complemento: String?`; `bairro: String`; `cidade: String`; `estado: String`; `codigoPostal: String`; `pais: String`; `instrucaoEntrega: String?`; `padrao: Boolean` | Estrutura interna de Cliente, zero ou muitos. Um endereço padrão no máximo é recomendação. Campos obrigatórios: destinatário, rua, número, bairro, cidade, estado, código postal e país. |
+| Produto | `id: String`; `nome: String`; `descricao: String`; `preco: Decimal`; `categoriaId: String`; `marca: String`; `imagem: String`; `estoque: Integer`; `quantidadeVendida: Long`; `criadoEm: Instant` | Identificador único. Recomenda-se imutável. Quantidade vendida significa unidades em vendas confirmadas; sem checkout no escopo, carrinho não a incrementa e o valor não é inferido. |
+| Avaliacao | `id: String`; `produtoId: String`; `nota: Decimal`; `comentario: String`; `criadaEm: Instant` | Pertence a um Produto por id. Média é calculada da soma das notas dividida pela contagem; sem avaliações, não há média. Escala, edição e exclusão aguardam confirmação. |
+| Carrinho | `id: String`; `clienteId: String`; `criadoEm: Instant`; `atualizadoEm: Instant`; `expiraEm: Instant`; `itens: ItemCarrinho[]`; `status: ATIVO/EXPIRADO` | Agregado efêmero. TTL de 48h desde criação. Recomenda-se renovar após cada alteração bem-sucedida; consultas não renovam. A aprovação desta recomendação continua pendente. |
+| ItemCarrinho | `produtoId: String`; `quantidade: Integer`; `precoUnitario: Decimal`; `nomeProdutoCapturado: String?` | Estrutura interna de Carrinho. Quantidade positiva. Preço capturado ao adicionar, sem atualização automática; subtotal derivado. |
+| EventoMetricaProduto | `id: String`; `produtoId: String`; `tipo: VISUALIZACAO/ADICAO/REMOCAO`; `ocorridoEm: Instant`; `operacaoId: String`; `quantidadeUnidades: Integer?` | Evento individual imutável de uma ação; `operacaoId` permite deduplicação. Conta ações, não pessoas ou unidades. |
+| MetricaDiariaProduto | `produtoId: String`; `diaUtc: LocalDate`; `visualizacoes: Long`; `adicoesCarrinho: Long`; `remocoesCarrinho: Long`; `agregadaEm: Instant` | Projeção por produto e dia UTC. Contadores somam ações deduplicadas, não visitantes únicos nem unidades vendidas. Pode ser reconstruída dos eventos retidos. |
 
-| Entidade | Responsabilidade | Identificador e atributos (tipos lógicos) | Relacionamentos |
-|---|---|---|---|
-| Product | Dados comuns do catálogo e estoque | `id: String` (representação técnica pendente); `name: String`; `description: String`; `price: Decimal`; `category/categoryId: String`; `brand: String`; `image: String`; `stock: Integer`; `createdAt: Instant`; `soldQuantity: Long` (BD); reviews/average derivados ou associados | 1 Product recebe 0..N Review; pode ser referenciado por CartItem e métricas. |
-| Review | Nota e comentário de um produto | `reviewId: String`; `productId: Product.id`; `score: Decimal/Integer`; `comment: String`; `createdAt: Instant` | Cada Review pertence a exatamente um Product. Escala de nota pendente. |
-| Customer | Cadastro e dados de acesso | `customerId: String`; `email: String`; `passwordHash: String`; `accessData: Map<String,String>`; `createdAt/updatedAt: Instant` | 1 Customer tem 0..N Address e pode ter 0..N Cart (históricos). |
-| Address | Endereço de entrega do cliente | `addressId: String`; destinatário, rua, número, complemento?, bairro, cidade, estado, CEP, país, instruções? (`String`) | Pertence a um Customer; cardinalidade 0..N. Campos exatos ainda são recomendação. |
-| Cart | Agregado efêmero associado ao cliente, TTL 48h | `cartId: String`; `customerId: String`; `createdAt/updatedAt/expiresAt: Instant`; `items: CartItem[]`; `status: ACTIVE/EXPIRED` (derivado) | Um Customer possui carrinhos; acesso rápido por cliente. Não exige durabilidade permanente. |
-| CartItem | Produto, quantidade e preço no carrinho | `productId: Product.id`; `quantity: Integer`; `unitPrice: Decimal`; `productNameSnapshot?: String` | Interno a exatamente um Cart; referencia um Product por id; snapshot de preço/política pendentes. |
-| ProductMetricEvent | Ocorrência de visualização, adição ou remoção | `eventId: String`; `productId: Product.id`; `eventType: VIEW/ADD/REMOVE`; `occurredAt: Instant`; `quantity?: Integer`; `windowStart: Instant` | Cada evento refere-se a um Product; identidade de usuário não é necessária para a contagem global transcrita. |
-| ProductMetricDaily | Contadores agregados por produto e janela de 24h | `productId: Product.id`; `dayUtc: LocalDate`; `views/cartAdds/cartRemovals: Long`; `aggregatedAt: Instant` | Projeção de eventos de um Product numa janela diária; não representa quantidade vendida. |
+O dia UTC corresponde ao intervalo fechado no início e aberto no fim: das 00:00 UTC inclusivas até as 00:00 UTC do dia seguinte, exclusivas. Eventos atrasados são atribuídos à data UTC de `ocorridoEm`. Reprocessar uma janela deve substituir ou recalcular a projeção sem duplicar operações. Retenção recomendada para eventos individuais: pelo menos 30 dias, ainda sujeita à aprovação da equipe.
 
-`averageRating`, `subtotal` e total do carrinho são valores derivados das avaliações/itens; persistir cópias exige política de atualização. `soldQuantity` é exigido no catálogo BD, mas seu significado e relação com estoque ainda precisam ser confirmados. A imutabilidade de `Product.id` após criação é recomendada, mas permanece decisão técnica. `TreeNode`, `HashEntry` e `Bucket` são estruturas internas ED, não entidades persistidas do domínio.
-
-## Estruturas ED
+## Modelos internos da Estrutura de Dados
 
 ```mermaid
 classDiagram
-  class Product {
+  class Produto {
     String id
-    String name
-    String description
-    Decimal price
-    String category
-    String brand
-    String image
-    Integer stock
-    Instant createdAt
+    String nome
+    String descricao
+    Decimal preco
+    String categoria
+    String marca
+    String imagem
+    Integer estoque
+    Instant criadoEm
   }
-  class Review {
-    String reviewId
-    String productId
-    Number score
-    String comment
-    Instant createdAt
+  class Avaliacao {
+    String id
+    String produtoId
+    Decimal nota
+    String comentario
+    Instant criadaEm
   }
-  class TreeNode {
-    Product product
-    TreeNode left
-    TreeNode right
+  class NoArvore {
+    Produto produto
+    NoArvore esquerdo
+    NoArvore direito
   }
-  class ProductHashTable {
-    Bucket[] buckets
-    put(Product)
-    get(id)
-    remove(id)
+  class TabelaHashProduto {
+    Balde[] baldes
+    inserir(Produto)
+    buscar(id)
+    remover(id)
   }
-  class InventoryManager {
-    register(Product)
-    find(id)
-    updateStock(id, quantity)
-    delete(id)
-    listByCode()
-    lowStock()
+  class GerenciadorEstoque {
+    cadastrar(Produto)
+    buscar(id)
+    atualizarEstoque(id, quantidade)
+    excluir(id)
+    listarPorCodigo()
+    listarEstoqueBaixo()
   }
-  class BinarySearchTree {
-    insert(Product)
-    search(id)
-    remove(id)
-    inOrder()
+  class ArvoreBuscaBinaria {
+    inserir(Produto)
+    buscar(id)
+    remover(id)
+    percorrerEmOrdem()
   }
-  class ProductHashTable {
-    put(Product)
-    get(id)
-    remove(id)
-  }
-  InventoryManager --> BinarySearchTree
-  InventoryManager --> ProductHashTable
-  TreeNode --> Product
-  Product --> Review
+  GerenciadorEstoque --> ArvoreBuscaBinaria
+  GerenciadorEstoque --> TabelaHashProduto
+  NoArvore --> Produto
+  Produto --> Avaliacao
 ```
 
-## Fluxos de persistência BD propostos
+Este diagrama preserva o escopo conceitual de ED; não altera a implementação dessa disciplina. O identificador do Produto é o mesmo código usado pela árvore e pela tabela hash.
+
+## Operações de leitura e escrita BD
+
+| Operação | Leitura | Escrita | Regra essencial |
+|---|---|---|---|
+| Cadastrar/atualizar Cliente | Cliente por id/email | Agregado Cliente e Enderecos internos | Gravar como unidade; evitar duplicidade de email se aprovada; não expor senha. |
+| Cadastrar/consultar/atualizar Produto | Produto por id, categoria ou disponibilidade | Agregado Produto | ID imutável recomendado; atualizações concorrentes não podem sobrescrever sem detecção. |
+| Abrir/consultar Carrinho | Carrinho ativo por cliente e produtos atuais | Criação de Carrinho vazio quando necessário | TTL 48h; distinguir ausência de falha do banco. |
+| Adicionar ItemCarrinho | Produto/preço e Carrinho ativo | Item, Carrinho e evento ADICAO | Validar quantidade e produto; capturar preço; operação idempotente; estoque não reservado. |
+| Remover ItemCarrinho | Carrinho e item | Carrinho e evento REMOCAO | Contar uma ação bem-sucedida; não alterar estoque. |
+| Alterar quantidade | Carrinho e item | Item e Carrinho | Quantidade positiva; alteração não é evento ADICAO/REMOCAO. |
+| Expirar Carrinho | Carrinhos com `expiraEm <= agora` | Estado expirado ou remoção física | Não conta remoção métrica; carrinho expirado não pode ser reaberto como ativo. |
+| Registrar visualização | Produto | Evento VISUALIZACAO | Uma ação por abertura explícita de detalhe, não por resultado de busca. |
+| Agregar métricas | Eventos por Produto, janela e operação | MetricaDiariaProduto por produto e `diaUtc` | Deduplicar por `operacaoId`; atrasos e reprocessamento não podem duplicar contadores. |
+
+Para consistência, durabilidade esperada, referências e falhas por operação, consulte a matriz completa na seção 6.3 da [especificação](specification/README.md). A escolha de bancos permanece pendente.
+
+## Proposta de distribuição, não aprovada
 
 ```mermaid
 flowchart TB
-  MENU[Menu terminal] --> SERVICE[Serviço de aplicação]
-  SERVICE --> CUSTOMER[Customer Repository]
-  SERVICE --> PRODUCT[Product Repository]
-  SERVICE --> CART[Cart Repository]
-  SERVICE --> METRIC[Metric Repository]
-  CUSTOMER --> M[(MongoDB: clientes)]
-  PRODUCT --> M2[(MongoDB: catálogo)]
-  CART --> R[(Riak: carrinho TTL 48h)]
-  METRIC --> C[(Cassandra: eventos e agregado diário)]
+  MENU[Menu de terminal] --> CASOS[Operações BD conceituais]
+  CASOS --> CLIENTE[Agregado Cliente]
+  CASOS --> PRODUTO[Agregado Produto]
+  CASOS --> CARRINHO[Agregado Carrinho]
+  CASOS --> METRICAS[Eventos e métricas]
+  CLIENTE -. sugestão .-> MDB[(MongoDB)]
+  PRODUTO -. sugestão .-> MDB
+  CARRINHO -. sugestão .-> RIAK[(Riak)]
+  METRICAS -. sugestão .-> CASS[(Cassandra)]
 ```
 
-MongoDB/Riak/Cassandra são uma recomendação de distribuição, sujeita à escolha de ao menos dois bancos e justificativa da equipe. Não há API REST obrigatória na especificação transcrita. A configuração Spring Boot do projeto Gradle não representa, sozinha, a entrega BD concluída.
+MongoDB, Riak e Cassandra são sugestões; a equipe precisa aprovar pelo menos dois bancos permitidos e atualizar os desenhos de configuração em tarefa própria. Não há API REST obrigatória na especificação transcrita. Os nomes e modelos documentados não afirmam que os componentes estejam implementados no backend.
