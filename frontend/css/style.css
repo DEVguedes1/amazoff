@@ -1016,6 +1016,151 @@ dialog.product-detail-dialog::backdrop {
     justify-content: flex-start;
 }
 
+/* Gerenciamento (Painel Administrativo) */
+.btn--danger {
+    background-color: var(--amz-page);
+    border-color: var(--amz-error);
+    color: var(--amz-error);
+    border-radius: var(--amz-radius-sm);
+    padding: 6px 10px;
+    font-weight: 700;
+}
+
+.btn--danger:hover:not(:disabled) {
+    background-color: #FDF2F2;
+}
+
+.admin-root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--amz-space-lg);
+}
+
+.admin-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--amz-space-md);
+    flex-wrap: wrap;
+}
+
+.admin-count {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amz-muted);
+}
+
+.admin-feedback {
+    margin: 0;
+    padding: var(--amz-space-sm) var(--amz-space-md);
+    border: 1px solid var(--amz-border);
+    background-color: var(--amz-page);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.admin-feedback.is-success {
+    border-left: 4px solid var(--amz-success);
+    color: var(--amz-success);
+}
+
+.admin-feedback.is-error {
+    border-left: 4px solid var(--amz-error);
+    color: var(--amz-error);
+}
+
+.admin-feedback.is-info {
+    border-left: 4px solid var(--amz-link);
+    color: var(--amz-link);
+}
+
+.admin-table-wrap {
+    padding: 0;
+    overflow-x: auto;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    min-width: 720px;
+}
+
+.admin-table__head {
+    background-color: #F0F2F2;
+    border-bottom: 1px solid var(--amz-border-strong);
+    padding: var(--amz-space-md) var(--amz-space-lg);
+    font-size: var(--amz-font-small-size);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--amz-ink);
+}
+
+.admin-table__row {
+    border-bottom: 1px solid var(--amz-border);
+}
+
+.admin-table__row:last-child {
+    border-bottom: 0;
+}
+
+.admin-table__row:hover {
+    background-color: #F7FAFA;
+}
+
+.admin-table__cell {
+    padding: var(--amz-space-md) var(--amz-space-lg);
+    vertical-align: middle;
+    font-size: var(--amz-font-body-size);
+    color: var(--amz-ink);
+}
+
+.admin-table__id {
+    font-weight: 700;
+    color: var(--amz-muted);
+    white-space: nowrap;
+}
+
+.admin-product-name {
+    display: block;
+    font-weight: 700;
+    color: var(--amz-ink);
+}
+
+.admin-product-brand {
+    display: block;
+    font-size: var(--amz-font-small-size);
+    color: var(--amz-muted);
+}
+
+.admin-table__price,
+.admin-table__stock {
+    white-space: nowrap;
+    font-weight: 700;
+}
+
+.admin-stock-out {
+    color: var(--amz-error);
+}
+
+.admin-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--amz-space-xs);
+    flex-wrap: nowrap;
+}
+
+.admin-action-btn {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.admin-empty {
+    padding: var(--amz-space-xl);
+}
+
 /* Rodapé no padrão Amazon */
 .site-footer {
     margin-top: auto;
@@ -1100,6 +1245,14 @@ dialog.product-detail-dialog::backdrop {
 
     .detail-dialog__body {
         padding: var(--amz-space-lg);
+    }
+
+    .admin-toolbar {
+        align-items: stretch;
+    }
+
+    .admin-new-btn {
+        width: 100%;
     }
 }
 

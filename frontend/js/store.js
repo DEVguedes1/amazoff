@@ -183,6 +183,22 @@
             product.reviews.push(newReview);
             return cloneReview(newReview);
         }
+
+        // Remove um produto existente pelo código único (id), retornando false se não encontrado.
+        remove(id) {
+            const numericId = parsePositiveId(id);
+            if (numericId === null) {
+                return false;
+            }
+            const index = this._products.findIndex(function (product) {
+                return product.id === numericId;
+            });
+            if (index === -1) {
+                return false;
+            }
+            this._products.splice(index, 1);
+            return true;
+        }
     }
 
     const storeInstance = new ProductStore();
