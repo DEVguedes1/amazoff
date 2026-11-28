@@ -1,10 +1,12 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.time.Instant;
 import java.util.ArrayList;
 
 public class Carrinho {
-    private Long id;
+    private String id;
     private Cliente cliente;
     private Instant criadoEm;
     private Instant atualizadoEm;
@@ -13,10 +15,12 @@ public class Carrinho {
     private Status status;
 
     public Carrinho() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public Carrinho(Cliente cliente, Instant criadoEm, Instant atualizadoEm,
                     Instant expiraEm, ArrayList<itemCarrinho> items, Status status) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.cliente = cliente;
         this.criadoEm = criadoEm;
         this.atualizadoEm = atualizadoEm;
@@ -25,7 +29,7 @@ public class Carrinho {
         this.status = status;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

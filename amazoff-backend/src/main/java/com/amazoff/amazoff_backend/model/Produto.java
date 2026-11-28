@@ -1,11 +1,13 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 
 public class Produto {
-    private Long id;
+    private String id;
     private String nome;
     private String descricao;
     private BigDecimal preco;
@@ -18,11 +20,13 @@ public class Produto {
     private ArrayList<Review> reviews;
 
     public Produto() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public Produto(String nome, String descricao, BigDecimal preco, String categoria,
                    String marca, String imagem, int estoque, int quantidadeVendida,
                    Instant criadoEm, ArrayList<Review> reviews) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.nome = nome;
         this.descricao = descricao;
         this.preco = preco;
@@ -35,7 +39,7 @@ public class Produto {
         this.reviews = reviews;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

@@ -1,25 +1,29 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.time.Instant;
 
 public class Review {
-    private Long id;
+    private String id;
     private Produto produto;
     private double nota;
     private String comentario;
     private Instant criadoEm;
 
     public Review() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public Review(Produto produto, double nota, String comentario, Instant criadoEm) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.produto = produto;
         this.nota = nota;
         this.comentario = comentario;
         this.criadoEm = criadoEm;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

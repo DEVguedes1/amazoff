@@ -1,9 +1,11 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.time.Instant;
 
 public class EventoMetricaProduto {
-    private Long id;
+    private String id;
     private Produto produto;
     private TipoEvento tipoEvento;
     private Instant ocorreuEm;
@@ -11,10 +13,12 @@ public class EventoMetricaProduto {
     private Instant inicioJanela;
 
     public EventoMetricaProduto() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public EventoMetricaProduto(Produto produto, TipoEvento tipoEvento, Instant ocorreuEm,
                                 int quantidade, Instant inicioJanela) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.produto = produto;
         this.tipoEvento = tipoEvento;
         this.ocorreuEm = ocorreuEm;
@@ -22,7 +26,7 @@ public class EventoMetricaProduto {
         this.inicioJanela = inicioJanela;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

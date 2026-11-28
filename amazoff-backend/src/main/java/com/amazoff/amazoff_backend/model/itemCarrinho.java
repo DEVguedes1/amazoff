@@ -1,25 +1,29 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 import java.math.BigDecimal;
 
 public class itemCarrinho {
-    private Long id;
+    private String id;
     private Produto produto;
     private int quantidade;
     private BigDecimal precoUnitario;
     private String VisaoGeralProduto;
 
     public itemCarrinho() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public itemCarrinho(Produto produto, int quantidade, BigDecimal precoUnitario, String visaoGeralProduto) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.produto = produto;
         this.quantidade = quantidade;
         this.precoUnitario = precoUnitario;
         VisaoGeralProduto = visaoGeralProduto;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

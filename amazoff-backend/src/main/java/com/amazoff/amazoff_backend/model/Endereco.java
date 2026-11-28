@@ -1,7 +1,9 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.github.f4b6a3.uuid.UuidCreator;
+
 public class Endereco {
-    private Long id;
+    private String id;
     private Cliente cliente;
     private String rua;
     private String bairro;
@@ -15,11 +17,13 @@ public class Endereco {
     private String entregaInstrucao;
 
     public Endereco() {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
     }
 
     public Endereco(Cliente cliente, String rua, String bairro, String cidade,
                     String estado, String pais, String codigoPostal, String numero,
                     String complemento, String destinatario, String entregaInstrucao) {
+        this.id = UuidCreator.getTimeOrderedEpoch().toString();
         this.cliente = cliente;
         this.rua = rua;
         this.bairro = bairro;
@@ -33,7 +37,7 @@ public class Endereco {
         this.entregaInstrucao = entregaInstrucao;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
