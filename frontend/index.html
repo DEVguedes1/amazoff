@@ -1,11 +1,179 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AmazOFF</title>
+    <title>AmazOFF — Vitrine / Catálogo</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script defer src="js/data.js"></script>
+    <script defer src="js/store.js"></script>
+    <script defer src="js/catalog.js"></script>
+    <script defer src="js/product-details.js"></script>
+    <script defer src="js/app.js"></script>
 </head>
-<body>
-    
+<body id="top">
+    <header class="site-header">
+        <div class="header-belt">
+            <div class="container header-belt__inner">
+                <a href="index.html" class="brand header-hit">
+                    <span class="brand-wordmark">amaz<span class="brand-accent">off</span></span>
+                    <span class="brand-smile" aria-hidden="true"></span>
+                </a>
+
+                <div
+                    id="header-search-slot"
+                    class="header-search-slot"
+                    aria-label="Pesquisa de produtos"
+                >
+                    <form id="catalog-search-form" class="search-bar" role="search">
+                        <label class="sr-only" for="catalog-category-select">Filtrar por categoria</label>
+                        <select
+                            id="catalog-category-select"
+                            class="search-bar__select"
+                            name="categoria"
+                            aria-label="Filtrar por categoria"
+                        >
+                            <option value="">Todas</option>
+                        </select>
+
+                        <label class="sr-only" for="catalog-search-input">Pesquisar produto por nome</label>
+                        <input
+                            id="catalog-search-input"
+                            class="search-bar__input"
+                            type="search"
+                            name="search"
+                            placeholder="Pesquisar produtos na AmazOFF..."
+                            autocomplete="off"
+                        >
+
+                        <button type="submit" class="btn btn--search search-bar__submit">Buscar</button>
+                    </form>
+                </div>
+
+                <div class="header-utility header-hit" aria-live="polite">
+                    <span class="header-utility__label">Visão ativa</span>
+                    <strong class="header-utility__value" id="header-current-mode">Vitrine / Catálogo</strong>
+                </div>
+            </div>
+        </div>
+
+        <nav class="header-subnav" aria-label="Navegação principal">
+            <div class="container header-subnav__inner">
+                <a
+                    href="index.html"
+                    class="subnav-item is-active"
+                    aria-current="page"
+                >
+                    Vitrine / Catálogo
+                </a>
+                <a
+                    href="gerenciamento.html"
+                    class="subnav-item"
+                >
+                    Gerenciamento
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="app-main">
+        <div class="container">
+            <section
+                id="view-vitrine"
+                class="view-section"
+                aria-labelledby="vitrine-heading"
+            >
+                <header class="view-header">
+                    <h1 id="vitrine-heading" class="view-title">Vitrine / Catálogo</h1>
+                    <p class="view-subtitle">
+                        Visão do cliente para explorar produtos, pesquisar por nome, filtrar por categoria e consultar avaliações.
+                    </p>
+                </header>
+
+                <div id="catalog-filters" class="catalog-filters" aria-label="Filtros por categoria">
+                    <div id="catalog-category-buttons" class="catalog-filters__list" role="group" aria-label="Categorias"></div>
+                    <button
+                        type="button"
+                        id="catalog-clear-filters"
+                        class="btn btn--secondary catalog-filters__clear"
+                        hidden
+                    >
+                        Limpar filtros
+                    </button>
+                </div>
+
+                <div id="catalog-root" class="catalog-root" aria-live="polite"></div>
+            </section>
+        </div>
+    </main>
+
+    <dialog
+        id="product-detail-dialog"
+        class="product-detail-dialog"
+        aria-labelledby="product-detail-title"
+    >
+        <div class="detail-dialog__header">
+            <span id="detail-product-code" class="detail-dialog__code">Detalhes do produto</span>
+            <button
+                type="button"
+                class="detail-dialog__close"
+                data-close-detail
+                aria-label="Fechar detalhes do produto"
+            >
+                Fechar
+            </button>
+        </div>
+
+        <div class="detail-dialog__body">
+            <div id="product-detail-content" class="detail-dialog__content"></div>
+
+            <form id="product-review-form" class="review-form" novalidate>
+                <h3 class="review-form__title">Avaliar este produto</h3>
+
+                <div class="review-form__fields">
+                    <div class="review-form__field">
+                        <label class="review-form__label" for="review-score">Nota</label>
+                        <select id="review-score" class="form-input review-form__select" name="nota">
+                            <option value="5">5 - Excelente</option>
+                            <option value="4">4 - Muito bom</option>
+                            <option value="3">3 - Regular</option>
+                            <option value="2">2 - Ruim</option>
+                            <option value="1">1 - Muito ruim</option>
+                        </select>
+                    </div>
+
+                    <div class="review-form__field review-form__field--grow">
+                        <label class="review-form__label" for="review-comment">Comentário</label>
+                        <textarea
+                            id="review-comment"
+                            class="form-input review-form__textarea"
+                            name="comentario"
+                            rows="3"
+                            placeholder="Conte sua experiência com o produto..."
+                        ></textarea>
+                    </div>
+                </div>
+
+                <p id="review-form-feedback" class="review-form__feedback" role="alert" hidden></p>
+
+                <div class="review-form__actions">
+                    <button type="submit" class="btn btn--buy">Enviar avaliação</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <footer class="site-footer">
+        <div class="footer-back-to-top">
+            <div class="container">
+                <a href="#top" class="back-to-top-link">Voltar ao topo</a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <div class="container footer-bottom__inner">
+                <span>AmazOFF &bull; Vitrine / Catálogo</span>
+            </div>
+        </div>
+    </footer>
 </body>
 </html>
