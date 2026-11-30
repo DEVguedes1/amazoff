@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
     <script defer src="js/data.js"></script>
     <script defer src="js/store.js"></script>
+    <script defer src="js/account.js"></script>
     <script defer src="js/catalog.js"></script>
     <script defer src="js/product-details.js"></script>
     <script defer src="js/app.js"></script>
@@ -17,7 +18,6 @@
             <div class="container header-belt__inner">
                 <a href="index.html" class="brand header-hit">
                     <span class="brand-wordmark">amaz<span class="brand-accent">off</span></span>
-                    <span class="brand-smile" aria-hidden="true"></span>
                 </a>
 
                 <div
@@ -50,30 +50,10 @@
                     </form>
                 </div>
 
-                <div class="header-utility header-hit" aria-live="polite">
-                    <span class="header-utility__label">Visão ativa</span>
-                    <strong class="header-utility__value" id="header-current-mode">Vitrine / Catálogo</strong>
-                </div>
+                <div class="header-actions"><a class="header-action" href="carrinho.html" aria-label="Carrinho"><svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.4L22 8H6M10 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg><span>Carrinho</span><b id="cart-count">0</b></a><div id="account-slot"></div></div>
             </div>
         </div>
 
-        <nav class="header-subnav" aria-label="Navegação principal">
-            <div class="container header-subnav__inner">
-                <a
-                    href="index.html"
-                    class="subnav-item is-active"
-                    aria-current="page"
-                >
-                    Vitrine / Catálogo
-                </a>
-                <a
-                    href="gerenciamento.html"
-                    class="subnav-item"
-                >
-                    Gerenciamento
-                </a>
-            </div>
-        </nav>
     </header>
 
     <main class="app-main">
@@ -83,12 +63,6 @@
                 class="view-section"
                 aria-labelledby="vitrine-heading"
             >
-                <header class="view-header">
-                    <h1 id="vitrine-heading" class="view-title">Vitrine / Catálogo</h1>
-                    <p class="view-subtitle">
-                        Visão do cliente para explorar produtos, pesquisar por nome, filtrar por categoria e consultar avaliações.
-                    </p>
-                </header>
 
                 <div id="catalog-filters" class="catalog-filters" aria-label="Filtros por categoria">
                     <div id="catalog-category-buttons" class="catalog-filters__list" role="group" aria-label="Categorias"></div>

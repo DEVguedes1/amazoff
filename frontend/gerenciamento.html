@@ -7,17 +7,17 @@
     <link rel="stylesheet" href="css/style.css">
     <script defer src="js/data.js"></script>
     <script defer src="js/store.js"></script>
+    <script defer src="js/account.js"></script>
     <script defer src="js/admin.js"></script>
     <script defer src="js/product-form.js"></script>
     <script defer src="js/app.js"></script>
 </head>
-<body id="top">
+<body id="top" data-page="management">
     <header class="site-header">
         <div class="header-belt">
             <div class="container header-belt__inner">
                 <a href="index.html" class="brand header-hit">
                     <span class="brand-wordmark">amaz<span class="brand-accent">off</span></span>
-                    <span class="brand-smile" aria-hidden="true"></span>
                 </a>
 
                 <div
@@ -52,31 +52,10 @@
                         <button type="submit" class="btn btn--search search-bar__submit">Buscar</button>
                     </form>
                 </div>
-
-                <div class="header-utility header-hit" aria-live="polite">
-                    <span class="header-utility__label">Visão ativa</span>
-                    <strong class="header-utility__value" id="header-current-mode">Gerenciamento</strong>
-                </div>
+                <div class="header-actions"><a class="header-action" href="carrinho.html" aria-label="Carrinho"><svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.4L22 8H6M10 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg><span>Carrinho</span><b id="cart-count">0</b></a><div id="account-slot"></div></div>
             </div>
         </div>
 
-        <nav class="header-subnav" aria-label="Navegação principal">
-            <div class="container header-subnav__inner">
-                <a
-                    href="index.html"
-                    class="subnav-item"
-                >
-                    Vitrine / Catálogo
-                </a>
-                <a
-                    href="gerenciamento.html"
-                    class="subnav-item is-active"
-                    aria-current="page"
-                >
-                    Gerenciamento
-                </a>
-            </div>
-        </nav>
     </header>
 
     <main class="app-main">
@@ -202,14 +181,17 @@
                 </div>
 
                 <div class="product-form__field product-form__field--full">
-                    <label class="product-form__label" for="product-image">URL da imagem (opcional)</label>
-                    <input
-                        id="product-image"
-                        class="form-input"
-                        type="url"
-                        name="imagem"
-                        placeholder="https://..."
-                    >
+                    <label class="product-form__label" for="product-image">Imagem do produto (opcional)</label>
+                    <div class="product-image-picker">
+                        <div id="product-image-preview" class="product-image-picker__preview" aria-live="polite">
+                            <span>Sem imagem</span>
+                        </div>
+                        <div class="product-image-picker__controls">
+                            <input id="product-image" class="form-input" type="file" name="imagem" accept="image/jpeg,image/png,image/webp" aria-describedby="product-image-feedback">
+                            <button type="button" class="btn btn--secondary" id="product-image-remove" hidden>Remover imagem</button>
+                            <p id="product-image-feedback" class="photo-picker__feedback" role="status">JPEG, PNG ou WebP. Até 8 MB antes da otimização.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="product-form__field product-form__field--full">

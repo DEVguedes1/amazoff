@@ -1,5 +1,7 @@
 # Documentação das Funções e Trechos — `frontend/`
 
+> Para o fluxo atual de usuários, carrinho, compras, persistência e páginas, consulte o [README do frontend](README.md).
+
 Este documento registra as funções e trechos de código adicionados ao frontend do **AmazOFF** a partir do **Passo 6**.
 
 ---

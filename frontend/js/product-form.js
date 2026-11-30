@@ -4,6 +4,12 @@
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     let initialized = false;
     let editingProductId = null;
+    let selectedImage = '';
+    let imageProcessing = false;
+    let imageSelectionToken = 0;
+    const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+    const MAX_STORED_IMAGE_BYTES = 320 * 1024;
+    const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
     const FIELD_IDS = {
         nome: 'product-name',
@@ -21,6 +27,61 @@
             return null;
         }
         return document.getElementById(id);
+    }
+
+    function setImagePreview(source) {
+        const preview = getElement('product-image-preview');
+        const removeButton = getElement('product-image-remove');
+        if (!preview) return;
+        clearElement(preview);
+        if (source) {
+            const image = createElement('img', 'product-image-picker__image');
+            image.src = source;
+            image.alt = 'Prévia da imagem do produto';
+            preview.appendChild(image);
+        } else {
+            preview.appendChild(createElement('span', '', 'Sem imagem'));
+        }
+        if (removeButton) removeButton.hidden = !source;
+    }
+
+    async function optimizeImage(file) {
+        if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) throw new Error('Escolha uma imagem JPEG, PNG ou WebP.');
+        if (file.size > MAX_IMAGE_BYTES) throw new Error('A imagem deve ter no máximo 8 MB.');
+        if (typeof createImageBitmap !== 'function') throw new Error('Este navegador não permite otimizar a imagem.');
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        let blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.78));
+        if (!blob || !blob.type.includes('webp')) blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.72));
+        if (!blob) throw new Error('Não foi possível processar esta imagem.');
+        if (blob.size > MAX_STORED_IMAGE_BYTES) {
+            const smaller = document.createElement('canvas');
+            smaller.width = Math.max(1, Math.round(canvas.width * 0.7));
+            smaller.height = Math.max(1, Math.round(canvas.height * 0.7));
+            smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
+            blob = await new Promise(resolve => smaller.toBlob(resolve, 'image/jpeg', 0.58));
+        }
+        if (!blob || blob.size > MAX_STORED_IMAGE_BYTES) throw new Error('Não foi possível reduzir a imagem o suficiente. Escolha outra.');
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    function setImageFeedback(message, isError) {
+        const feedback = getElement('product-image-feedback');
+        if (!feedback) return;
+        feedback.textContent = message;
+        feedback.classList.toggle('is-error', Boolean(isError));
+        feedback.classList.toggle('is-success', Boolean(message) && !isError);
     }
 
     // Cria um elemento HTML aplicando classe CSS e texto seguro via textContent.
@@ -157,7 +218,7 @@
             categoria: getElement(FIELD_IDS.categoria) ? String(getElement(FIELD_IDS.categoria).value || '') : '',
             preco: getElement(FIELD_IDS.preco) ? String(getElement(FIELD_IDS.preco).value || '') : '',
             estoque: getElement(FIELD_IDS.estoque) ? String(getElement(FIELD_IDS.estoque).value || '') : '',
-            imagem: getElement(FIELD_IDS.imagem) ? String(getElement(FIELD_IDS.imagem).value || '') : '',
+            imagem: selectedImage,
             descricao: getElement(FIELD_IDS.descricao) ? String(getElement(FIELD_IDS.descricao).value || '') : ''
         };
     }
@@ -218,6 +279,11 @@
                 input.value = '';
             }
         });
+        selectedImage = '';
+        imageProcessing = false;
+        imageSelectionToken++;
+        setImagePreview('');
+        setImageFeedback('JPEG, PNG ou WebP. Até 8 MB antes da otimização.', false);
         const categoryDropdown = getElement('product-category-dropdown');
         if (categoryDropdown) {
             categoryDropdown.hidden = true;
@@ -292,10 +358,13 @@
 
         Object.keys(FIELD_IDS).forEach(function (key) {
             const input = getElement(FIELD_IDS[key]);
-            if (input) {
+            if (input && key !== 'imagem') {
                 input.value = values[key];
             }
         });
+        selectedImage = values.imagem;
+        setImagePreview(selectedImage);
+        setImageFeedback(selectedImage ? 'Imagem atual mantida. Selecione outra para substituir.' : 'JPEG, PNG ou WebP. Até 8 MB antes da otimização.', false);
     }
 
     // Carrega o produto selecionado na store e abre o modal preenchido para edição.
@@ -304,7 +373,9 @@
             return false;
         }
 
-        const product = namespace.store.getById(productId);
+        const product = typeof namespace.store.getOwnedProduct === 'function'
+            ? namespace.store.getOwnedProduct(productId)
+            : namespace.store.getById(productId);
         if (!product) {
             if (namespace.admin && typeof namespace.admin.setFeedback === 'function') {
                 namespace.admin.setFeedback('error', 'Produto não encontrado para edição.');
@@ -361,6 +432,10 @@
         }
 
         clearFieldErrors();
+        if (imageProcessing) {
+            setFormFeedback('Aguarde a otimização da imagem antes de salvar.');
+            return false;
+        }
         const rawData = readFormData();
         const validation = validateFormData(rawData);
 
@@ -478,6 +553,36 @@
             form.addEventListener('submit', handleSubmit);
         }
 
+        const imageInput = getElement(FIELD_IDS.imagem);
+        if (imageInput) imageInput.addEventListener('change', async function () {
+            const file = imageInput.files && imageInput.files[0];
+            if (!file) return;
+            const selectionToken = ++imageSelectionToken;
+            imageProcessing = true;
+            try {
+                const optimized = await optimizeImage(file);
+                if (selectionToken !== imageSelectionToken) return;
+                selectedImage = optimized;
+                setImagePreview(selectedImage);
+                setImageFeedback('Prévia pronta. A imagem foi otimizada para armazenamento local.', false);
+            } catch (error) {
+                if (selectionToken !== imageSelectionToken) return;
+                imageInput.value = '';
+                setImageFeedback(error.message || 'Não foi possível usar esta imagem.', true);
+            } finally {
+                if (selectionToken === imageSelectionToken) imageProcessing = false;
+            }
+        });
+        const removeImageButton = getElement('product-image-remove');
+        if (removeImageButton) removeImageButton.addEventListener('click', function () {
+            imageSelectionToken++;
+            imageProcessing = false;
+            selectedImage = '';
+            if (imageInput) imageInput.value = '';
+            setImagePreview('');
+            setImageFeedback('Imagem removida. O produto usará a imagem padrão.', false);
+        });
+
         const categoryInput = getElement('product-category');
         const categoryDropdown = getElement('product-category-dropdown');
         if (categoryInput && categoryDropdown && typeof categoryInput.addEventListener === 'function') {
@@ -527,11 +632,9 @@
     namespace.productForm = productFormApi;
 
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', init);
-        } else {
-            init();
-        }
+        const start = function () { namespace.waitForStore(init); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+        else start();
     }
 
     if (typeof module !== 'undefined' && module.exports) {

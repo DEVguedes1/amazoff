@@ -287,6 +287,16 @@
             detailsBtn.setAttribute('data-open-details', String(product.id));
         }
         actions.appendChild(detailsBtn);
+        const buyBtn = createElement('button', 'product-card__cart-btn');
+        buyBtn.type = 'button';
+        buyBtn.disabled = availability.status === 'out';
+        const cartLabel = availability.status === 'out' ? 'Produto sem estoque' : 'Adicionar ' + product.nome + ' ao carrinho';
+        buyBtn.setAttribute('aria-label', cartLabel);
+        buyBtn.setAttribute('data-label', cartLabel);
+        buyBtn.title = availability.status === 'out' ? 'Produto sem estoque' : 'Adicionar ao carrinho';
+        buyBtn.setAttribute('data-add-cart', String(product.id));
+        buyBtn.innerHTML = '<svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.4L22 8H6M10 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg>';
+        actions.appendChild(buyBtn);
 
         body.appendChild(meta);
         body.appendChild(title);
@@ -480,6 +490,8 @@
         populateCategories();
         bindEvents();
         render();
+        const productId = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('produto') : null;
+        if (productId && namespace.productDetails) namespace.productDetails.open(productId);
     }
 
     const catalogApi = {
@@ -502,11 +514,9 @@
     namespace.catalog = catalogApi;
 
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', init);
-        } else {
-            init();
-        }
+        const start = function () { namespace.waitForStore(init); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+        else start();
     }
 
     if (typeof module !== 'undefined' && module.exports) {

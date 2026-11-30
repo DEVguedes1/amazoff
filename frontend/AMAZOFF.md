@@ -1,5 +1,7 @@
 # AmazOFF — Validação do Projeto (Especificação Oficial e Passo 12)
 
+> **Atualização funcional e visual:** esta validação descreve versões anteriores. A versão atual carrega 150 produtos de `js/products-data.json` via `fetch`, associa produtos a lojas, usa uma navbar única e botões principais em azul-escuro. Para relação usuário–loja–produto, fotos locais, execução HTTP, armazenamento e limitações atuais, consulte [README.md](README.md). As referências abaixo ao armazenamento exclusivo em sessão e às duas páginas descrevem o estado anterior.
+
 Este documento consolida a verificação e validação final do frontend da plataforma **AmazOFF**, confrontando a implementação entregue em `frontend/` com o documento anexo **AmazOFF — Especificação do Projeto** (páginas 1 e 2) e com o **Passo 12 — Estilização final (CSS)** definido pelas diretrizes de [DESIGN.md](../.agents/DESIGN.md) e [ui.md](../.agents/rules/ui.md).
 
 ---

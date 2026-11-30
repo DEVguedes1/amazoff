@@ -209,6 +209,16 @@
         meta.appendChild(createElement('span', 'product-card__brand', product.marca || 'Marca não informada'));
         info.appendChild(meta);
 
+        const shop = typeof namespace.store.getStoreById === 'function' ? namespace.store.getStoreById(product.storeId) : null;
+        if (shop) {
+            const seller = createElement('p', 'detail-seller');
+            seller.appendChild(document.createTextNode('Vendido por: '));
+            const sellerLink = createElement('a', null, shop.nome);
+            sellerLink.href = 'loja.html?id=' + encodeURIComponent(shop.id);
+            seller.appendChild(sellerLink);
+            info.appendChild(seller);
+        }
+
         const title = createElement('h2', 'detail-title', product.nome);
         title.id = 'product-detail-title';
         info.appendChild(title);
@@ -349,7 +359,9 @@
         try {
             namespace.store.addReview(currentProductId, {
                 nota: scoreValue,
-                comentario: commentValue
+                comentario: commentValue,
+                autorId: namespace.account && namespace.account.currentUser() ? namespace.account.currentUser().id : null,
+                autorNome: namespace.account && namespace.account.currentUser() ? namespace.account.currentUser().nome : ''
             });
         } catch (err) {
             setFormFeedback('error', err && err.message ? err.message : 'Não foi possível registrar a avaliação.');

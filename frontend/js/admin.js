@@ -349,7 +349,9 @@
         if (!namespace.store || typeof namespace.store.getById !== 'function') {
             return false;
         }
-        const product = namespace.store.getById(productId);
+        const product = typeof namespace.store.getOwnedProduct === 'function'
+            ? namespace.store.getOwnedProduct(productId)
+            : namespace.store.getById(productId);
         if (!product) {
             setFeedback('error', 'Produto não encontrado para ajuste de estoque.');
             return false;
@@ -569,7 +571,9 @@
             return false;
         }
 
-        const product = namespace.store.getById(productId);
+        const product = typeof namespace.store.getOwnedProduct === 'function'
+            ? namespace.store.getOwnedProduct(productId)
+            : namespace.store.getById(productId);
         if (!product) {
             setFeedback('error', 'Produto não encontrado para exclusão.');
             return false;
@@ -685,18 +689,22 @@
         let lowStockItems;
         let items;
         if (!Array.isArray(products)) {
-            allItems = namespace.store && typeof namespace.store.getAll === 'function'
-                ? namespace.store.getAll()
+            allItems = namespace.store && typeof namespace.store.getProductsForCurrentUser === 'function'
+                ? namespace.store.getProductsForCurrentUser()
                 : [];
-            lowStockItems = namespace.store && typeof namespace.store.getLowStock === 'function'
-                ? namespace.store.getLowStock()
+            lowStockItems = namespace.store && typeof namespace.store.getLowStockForCurrentUser === 'function'
+                ? namespace.store.getLowStockForCurrentUser()
                 : allItems.filter(isLowStockProduct);
             const baseItems = onlyLowStock ? lowStockItems : allItems;
             items = filterProducts(baseItems);
         } else {
-            allItems = products;
+            const ownedIds = new Set(namespace.store && typeof namespace.store.getProductsForCurrentUser === 'function'
+                ? namespace.store.getProductsForCurrentUser().map(function (product) { return product.id; })
+                : products.map(function (product) { return product.id; }));
+            allItems = products.filter(function (product) { return ownedIds.has(product.id); });
             lowStockItems = products.filter(isLowStockProduct);
-            items = products;
+            lowStockItems = lowStockItems.filter(function (product) { return ownedIds.has(product.id); });
+            items = allItems;
         }
 
         const filteringActive = hasActiveSearch() || onlyLowStock;
@@ -846,6 +854,20 @@
             return;
         }
         initialized = true;
+        const current = namespace.account && typeof namespace.account.currentUser === 'function' ? namespace.account.currentUser() : null;
+        if (!current) {
+            const root = getElement('admin-root');
+            if (root) {
+                clearElement(root);
+                const gate = createElement('section', 'surface-card empty-state');
+                gate.appendChild(createElement('h2', 'placeholder-title', 'Entre para acessar sua loja'));
+                gate.appendChild(createElement('p', 'placeholder-text', 'Faça login para cadastrar e gerenciar seus produtos.'));
+                const button = createElement('button', 'btn btn--buy', 'Entrar'); button.type = 'button'; button.setAttribute('data-account-login', 'true'); gate.appendChild(button);
+                root.appendChild(gate);
+            }
+            if (namespace.account && typeof namespace.account.openAuth === 'function') namespace.account.openAuth('login');
+            return;
+        }
         bindEvents();
         render();
     }
@@ -896,11 +918,9 @@
     namespace.admin = adminApi;
 
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', init);
-        } else {
-            init();
-        }
+        const start = function () { namespace.waitForStore(init); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+        else start();
     }
 
     if (typeof module !== 'undefined' && module.exports) {

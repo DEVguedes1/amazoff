@@ -2,8 +2,14 @@
     'use strict';
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
-    const STORAGE_KEY = 'amazoff:products:v1';
-    const THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v1';
+    const STORAGE_KEY = 'amazoff:products:v2';
+    const SEED_STORAGE_KEY = 'amazoff:products-json-seeded:v1';
+    const STORES_STORAGE_KEY = 'amazoff:stores:v1';
+    const USERS_STORAGE_KEY = 'amazoff:users:v1';
+    const SESSION_STORAGE_KEY = 'amazoff:current-user:v1';
+    const LEGACY_STORAGE_KEY = 'amazoff:products:v1';
+    const THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v2';
+    const LEGACY_THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v1';
     const DEFAULT_LOW_STOCK_THRESHOLD = 5;
     let dataModule = namespace.data;
 
@@ -21,6 +27,8 @@
             produtoId: review.produtoId,
             nota: review.nota,
             comentario: review.comentario,
+            autorId: review.autorId || null,
+            autorNome: review.autorNome || '',
             criadoEm: review.criadoEm
         };
     }
@@ -35,6 +43,7 @@
             marca: product.marca,
             imagem: product.imagem,
             estoque: product.estoque,
+            storeId: product.storeId || 'store-legacy',
             quantidadeVendida: product.quantidadeVendida,
             criadoEm: product.criadoEm,
             reviews: Array.isArray(product.reviews) ? product.reviews.map(cloneReview) : []
@@ -98,16 +107,26 @@
         return numeric;
     }
 
-    // Retorna sessionStorage quando disponível no navegador, com fallback seguro para null.
+    // Retorna localStorage quando disponível no navegador, com fallback seguro para null.
     function getDefaultStorage() {
         try {
-            if (typeof global !== 'undefined' && global.sessionStorage) {
-                return global.sessionStorage;
+            if (typeof global !== 'undefined' && global.localStorage) {
+                return global.localStorage;
             }
         } catch (err) {
             return null;
         }
         return null;
+    }
+
+    function getLegacySessionValue(key) {
+        try {
+            return typeof global !== 'undefined' && global.sessionStorage ? global.sessionStorage.getItem(key) : null;
+        } catch (err) { return null; }
+    }
+
+    function hasSeededInitialProducts(storage) {
+        try { return storage && storage.getItem(SEED_STORAGE_KEY) === 'true'; } catch (err) { return true; }
     }
 
     function parsePositiveId(id) {
@@ -122,7 +141,7 @@
     }
 
     /**
-     * Store em memória com espelhamento em sessionStorage para manter estado entre páginas e F5.
+     * Store em memória com espelhamento persistente para manter estado entre páginas e recarregamentos.
      */
     class ProductStore {
         constructor(options) {
@@ -131,13 +150,21 @@
             this._storage = Object.prototype.hasOwnProperty.call(config, 'storage')
                 ? config.storage
                 : (hasCustomProducts ? null : getDefaultStorage());
+            this._stores = this._loadStores();
 
             let source;
+            let needsSeedSave = false;
             if (hasCustomProducts) {
                 source = config.initialProducts;
             } else {
                 const stored = this._loadFromStorage();
                 source = stored || dataModule.cloneInitialProducts();
+                if (stored && this._storage && !hasSeededInitialProducts(this._storage)) {
+                    const existingIds = new Set(source.map(function (product) { return product.id; }));
+                    dataModule.cloneInitialProducts().forEach(function (product) {
+                        if (!existingIds.has(product.id)) { source.push(product); needsSeedSave = true; }
+                    });
+                }
             }
 
             this._products = source.map(cloneProduct);
@@ -149,6 +176,10 @@
             }
             this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
+            if (!hasCustomProducts && this._storage && typeof this._storage.setItem === 'function') {
+                try { this._storage.setItem(SEED_STORAGE_KEY, 'true'); } catch (err) { /* Catalog remains available in memory. */ }
+                if (needsSeedSave || this._needsStoreMigration) this._saveToStorage();
+            }
         }
 
         // Carrega o limite de estoque baixo salvo na sessão, retornando null quando ausente ou inválido.
@@ -157,18 +188,21 @@
                 return null;
             }
             try {
-                const raw = this._storage.getItem(THRESHOLD_STORAGE_KEY);
+                const current = this._storage.getItem(THRESHOLD_STORAGE_KEY);
+                const raw = current || this._storage.getItem(LEGACY_THRESHOLD_STORAGE_KEY) || getLegacySessionValue(LEGACY_THRESHOLD_STORAGE_KEY);
                 if (raw === null || raw === undefined || String(raw).trim() === '') {
                     return null;
                 }
                 const parsed = Number(String(raw).trim());
-                return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+                if (!Number.isInteger(parsed) || parsed < 0) return null;
+                if (!current) { try { this._storage.setItem(THRESHOLD_STORAGE_KEY, String(parsed)); } catch (err) { /* Dados antigos seguem legíveis mesmo sem espaço para migrar. */ } }
+                return parsed;
             } catch (err) {
                 return null;
             }
         }
 
-        // Persiste o limite configurável de estoque baixo no sessionStorage da sessão atual.
+        // Persiste o limite configurável de estoque baixo.
         _saveThresholdToStorage() {
             if (!this._storage || typeof this._storage.setItem !== 'function') {
                 return;
@@ -180,7 +214,7 @@
             }
         }
 
-        // Recarrega produtos e limite de estoque baixo a partir do sessionStorage (suporte a bfcache).
+        // Recarrega produtos e limite salvo (suporte a bfcache).
         reload() {
             const storedProducts = this._loadFromStorage();
             if (storedProducts !== null) {
@@ -201,7 +235,8 @@
                 return null;
             }
             try {
-                const raw = this._storage.getItem(STORAGE_KEY);
+                const current = this._storage.getItem(STORAGE_KEY);
+                const raw = current || this._storage.getItem(LEGACY_STORAGE_KEY) || getLegacySessionValue(LEGACY_STORAGE_KEY);
                 if (!raw) {
                     return null;
                 }
@@ -212,13 +247,23 @@
                 const valid = parsed.every(function (item) {
                     return item && typeof item === 'object' && parsePositiveId(item.id) !== null && typeof item.nome === 'string';
                 });
-                return valid ? parsed.map(cloneProduct) : null;
+                if (!valid) return null;
+                this._needsStoreMigration = parsed.some(function (item) {
+                    return !item.storeId || !this._stores.some(function (store) { return store.id === item.storeId; });
+                }, this);
+                const normalized = parsed.map(function (item) {
+                    const product = cloneProduct(item);
+                    if (!product.storeId || !this._stores.some(function (store) { return store.id === product.storeId; })) product.storeId = 'store-legacy';
+                    return product;
+                }, this);
+                if (!current) { try { this._storage.setItem(STORAGE_KEY, JSON.stringify(normalized)); } catch (err) { /* Dados antigos seguem legíveis mesmo sem espaço para migrar. */ } }
+                return normalized;
             } catch (err) {
                 return null;
             }
         }
 
-        // Salva o estado atual dos produtos no sessionStorage para manter alterações entre páginas e F5.
+        // Salva o estado atual dos produtos para manter alterações entre páginas e recarregamentos.
         _saveToStorage() {
             if (!this._storage || typeof this._storage.setItem !== 'function') {
                 return;
@@ -228,6 +273,111 @@
             } catch (err) {
                 // Ignora falhas de quota ou restrição de storage sem quebrar o fluxo em memória
             }
+        }
+
+        _loadStores() {
+            const defaults = typeof dataModule.cloneInitialStores === 'function' ? dataModule.cloneInitialStores() : [];
+            if (!this._storage || typeof this._storage.getItem !== 'function') return defaults;
+            try {
+                const saved = JSON.parse(this._storage.getItem(STORES_STORAGE_KEY) || '[]');
+                const byId = new Map(defaults.map(function (store) { return [store.id, store]; }));
+                if (Array.isArray(saved)) saved.forEach(function (store) { if (store && store.id) byId.set(store.id, Object.assign({}, store)); });
+                return Array.from(byId.values());
+            } catch (err) { return defaults; }
+        }
+
+        _saveStores() {
+            if (!this._storage || typeof this._storage.setItem !== 'function') return;
+            try { this._storage.setItem(STORES_STORAGE_KEY, JSON.stringify(this._stores)); } catch (err) { /* Mantém as lojas disponíveis em memória. */ }
+        }
+
+        _getCurrentUser() {
+            if (!this._storage || typeof this._storage.getItem !== 'function') return null;
+            try { return JSON.parse(this._storage.getItem(SESSION_STORAGE_KEY) || 'null'); } catch (err) { return null; }
+        }
+
+        _getOwnedStore() {
+            const current = this._getCurrentUser();
+            if (!current || current.id === undefined) throw createDomainError('AUTH_REQUIRED', 'Entre na sua conta para gerenciar produtos.');
+            const shop = this._stores.find(function (store) { return String(store.ownerId) === String(current.id); });
+            if (!shop) throw createDomainError('STORE_NOT_FOUND', 'Sua loja não foi encontrada. Entre novamente na sua conta.');
+            return shop;
+        }
+
+        _ownsProduct(product) {
+            if (!product) return false;
+            const current = this._getCurrentUser();
+            if (!current) return false;
+            const shop = this._stores.find(function (store) { return store.id === product.storeId; });
+            return !!shop && shop.ownerId !== null && String(shop.ownerId) === String(current.id);
+        }
+
+        _requireOwnedProduct(id) {
+            const product = this._findProductById(id);
+            if (!product) throw createDomainError('NOT_FOUND', 'Produto não encontrado.');
+            if (!this._ownsProduct(product)) throw createDomainError('FORBIDDEN', 'Você só pode alterar produtos da sua própria loja.');
+            return product;
+        }
+
+        // Cria (ou recupera) a loja que pertence a uma conta cadastrada.
+        ensureUserStore(userId) {
+            if (!this._storage || typeof this._storage.getItem !== 'function') throw createDomainError('STORAGE_UNAVAILABLE', 'Armazenamento local indisponível.');
+            let users;
+            try { users = JSON.parse(this._storage.getItem(USERS_STORAGE_KEY) || '[]'); } catch (err) { users = []; }
+            const owner = Array.isArray(users) && users.find(function (user) { return String(user.id) === String(userId); });
+            if (!owner) throw createDomainError('USER_NOT_FOUND', 'A conta proprietária da loja não existe.');
+            let shop = this._stores.find(function (item) { return String(item.ownerId) === String(owner.id); });
+            if (!shop) {
+                shop = { id: 'store-user-' + owner.id, ownerId: owner.id, nome: 'Loja de ' + owner.nome, descricao: 'Produtos publicados por ' + owner.nome + '.', imagem: '', criadoEm: new Date().toISOString() };
+                this._stores.push(shop);
+            }
+            owner.storeId = shop.id;
+            this._storage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+            this._saveStores();
+            const current = this._getCurrentUser();
+            if (current && String(current.id) === String(owner.id)) {
+                current.storeId = shop.id;
+                this._storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(current));
+            }
+            return Object.assign({}, shop);
+        }
+
+        getStores() { return this._stores.map(function (store) { return Object.assign({}, store); }); }
+
+        getStoreById(storeId) {
+            const shop = this._stores.find(function (item) { return item.id === String(storeId); });
+            return shop ? Object.assign({}, shop) : null;
+        }
+
+        getProductsByStore(storeId) {
+            return this._products.filter(function (product) { return product.storeId === String(storeId); }).map(cloneProduct);
+        }
+
+        getProductsForCurrentUser() {
+            const current = this._getCurrentUser();
+            if (!current) return [];
+            const shop = this._stores.find(function (item) { return String(item.ownerId) === String(current.id); });
+            return shop ? this.getProductsByStore(shop.id) : [];
+        }
+
+        getOwnedProduct(id) {
+            const product = this._findProductById(id);
+            return this._ownsProduct(product) ? cloneProduct(product) : null;
+        }
+
+        getLowStockForCurrentUser() {
+            const ownedIds = new Set(this.getProductsForCurrentUser().map(function (product) { return product.id; }));
+            return this.getLowStock().filter(function (product) { return ownedIds.has(product.id); });
+        }
+
+        updateOwnStore(patch) {
+            const shop = this._getOwnedStore();
+            if (!patch || typeof patch !== 'object') throw createDomainError('VALIDATION_ERROR', 'Dados da loja inválidos.');
+            if (Object.prototype.hasOwnProperty.call(patch, 'nome')) shop.nome = normalizeRequiredText(patch.nome, 'Nome da loja');
+            if (Object.prototype.hasOwnProperty.call(patch, 'descricao')) shop.descricao = typeof patch.descricao === 'string' ? patch.descricao.trim() : '';
+            if (Object.prototype.hasOwnProperty.call(patch, 'imagem')) shop.imagem = typeof patch.imagem === 'string' ? patch.imagem : '';
+            this._saveStores();
+            return Object.assign({}, shop);
         }
 
         // Calcula o próximo código numérico sequencial disponível para novos produtos.
@@ -350,6 +500,8 @@
                 produtoId: product.id,
                 nota: Math.round(nota * 10) / 10,
                 comentario: reviewInput.comentario.trim(),
+                autorId: reviewInput.autorId || null,
+                autorNome: typeof reviewInput.autorNome === 'string' ? reviewInput.autorNome : '',
                 criadoEm: new Date().toISOString()
             };
 
@@ -370,6 +522,7 @@
             if (index === -1) {
                 return false;
             }
+            if (!this._ownsProduct(this._products[index])) return false;
             this._products.splice(index, 1);
             this._saveToStorage();
             return true;
@@ -388,6 +541,7 @@
             const estoque = parseValidStock(productInput.estoque);
             const descricao = typeof productInput.descricao === 'string' ? productInput.descricao.trim() : '';
             const imagem = typeof productInput.imagem === 'string' ? productInput.imagem.trim() : '';
+            const ownerStore = this._getOwnedStore();
 
             let resolvedId;
             if (productInput.id !== undefined && productInput.id !== null && productInput.id !== '') {
@@ -414,6 +568,7 @@
                 marca: marca,
                 imagem: imagem,
                 estoque: estoque,
+                storeId: ownerStore.id,
                 quantidadeVendida: 0,
                 criadoEm: new Date().toISOString(),
                 reviews: []
@@ -440,7 +595,7 @@
                 throw createDomainError('VALIDATION_ERROR', 'Campos de atualização inválidos.');
             }
 
-            const current = this._products[index];
+            const current = this._requireOwnedProduct(numericId);
 
             // RN-03: id do produto é imutável após o cadastro.
             if (patch.id !== undefined && patch.id !== null && patch.id !== '' && Number(patch.id) !== current.id) {
@@ -488,11 +643,36 @@
             if (index === -1) {
                 throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização de estoque.');
             }
+            this._requireOwnedProduct(numericId);
 
             const validStock = parseValidStock(quantidade);
             this._products[index].estoque = validStock;
             this._saveToStorage();
             return cloneProduct(this._products[index]);
+        }
+
+        purchase(items) {
+            if (!Array.isArray(items) || !items.length) throw createDomainError('VALIDATION_ERROR', 'O carrinho está vazio.');
+            const grouped = new Map();
+            items.forEach((item) => {
+                const id = parsePositiveId(item && item.id);
+                const quantity = parseValidStock(item && item.quantidade);
+                if (id === null || quantity < 1) throw createDomainError('VALIDATION_ERROR', 'Item ou quantidade inválida no carrinho.');
+                grouped.set(id, (grouped.get(id) || 0) + quantity);
+            });
+            const checked = Array.from(grouped.entries()).map(([id, quantity]) => {
+                const product = this._findProductById(id);
+                if (!product || quantity < 1 || quantity > product.estoque) {
+                    throw createDomainError('STOCK_ERROR', 'Estoque insuficiente para ' + (product ? product.nome : 'um produto') + '. Revise o carrinho.');
+                }
+                return { product: product, quantity: quantity };
+            });
+            checked.forEach(function (item) {
+                item.product.estoque -= item.quantity;
+                item.product.quantidadeVendida = (item.product.quantidadeVendida || 0) + item.quantity;
+            });
+            this._saveToStorage();
+            return checked.map(function (item) { return { id: item.product.id, nome: item.product.nome, preco: item.product.preco, quantidade: item.quantity, storeId: item.product.storeId }; });
         }
 
         // Retorna o limite atual configurado para considerar um produto com estoque baixo.
@@ -521,10 +701,19 @@
         }
     }
 
-    const storeInstance = new ProductStore();
-
     namespace.ProductStore = ProductStore;
-    namespace.store = storeInstance;
+    let storeInstance = null;
+    if (typeof document === 'undefined') {
+        storeInstance = new ProductStore();
+        namespace.store = storeInstance;
+        namespace.storeReady = Promise.resolve(storeInstance);
+    } else {
+        namespace.storeReady = namespace.dataReady.then(function () {
+            storeInstance = new ProductStore();
+            namespace.store = storeInstance;
+            return storeInstance;
+        });
+    }
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {
