@@ -33,6 +33,16 @@ A estrutura de diretórios existente foi preservada; a migração alterou o buil
 
 O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2 e toolchain Java 21. As dependências de desenvolvimento e testes estão declaradas em `amazoff-backend/build.gradle`. Esta documentação não afirma que o build ou os testes foram executados nesta atualização.
 
+## Servidor local do frontend
+
+O arquivo `server.js` na raiz inicia um servidor HTTP estático com módulos nativos do Node.js, sem instalar dependências:
+
+```sh
+node server.js
+```
+
+Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=8080 node server.js`. Esse servidor apenas entrega os arquivos de `frontend/`; ele não é uma API de backend nem substitui o projeto Java em `amazoff-backend/`.
+
 ## Documentos
 
 - [Especificação integrada, classes, métodos, matriz e pendências](docs/specification/README.md)

@@ -15,8 +15,8 @@ Todos os usuários podem comprar e gerenciar produtos. Não há papéis distinto
 
 ## Organização
 
-- `js/products-data.json`: fonte exclusiva dos 150 produtos mockados, com 10 itens em cada uma das 15 categorias.
-- `js/data.js`: carrega e valida o JSON com `fetch`, define as lojas iniciais e disponibiliza os dados em `AmazOFF.data`.
+- `js/products-data.json`: fallback local completo com 150 produtos, 10 itens em cada uma das 15 categorias.
+- `js/data.js`: carrega até 150 produtos da DummyJSON, adapta os campos ao modelo AmazOFF e mantém o JSON como fallback offline.
 - `js/store.js`: validação e operações de catálogo, avaliações, estoque e compra atômica local.
 - `js/catalog.js`, `product-details.js`, `admin.js`, `product-form.js`: módulos existentes da vitrine, detalhes e gerenciamento, preservados.
 - `js/account.js`: interface comum de conta, cadastro/login, carrinho, perfil, configurações e pedidos.
@@ -24,17 +24,17 @@ Todos os usuários podem comprar e gerenciar produtos. Não há papéis distinto
 
 ## Persistência e fluxos
 
-Produtos e limite de estoque baixo persistem nas chaves `amazoff:products:v2` e `amazoff:lowStockThreshold:v2` em `localStorage`. A store lê as chaves anteriores `v1` e também dados antigos em `sessionStorage`. No primeiro acesso após esta versão, os 150 itens do JSON são acrescentados uma vez a um catálogo legado, mantendo produtos e alterações já salvos. O JSON fornece apenas o estado inicial; alterações são persistidas localmente e nunca gravadas de volta no arquivo.
+Produtos e limite de estoque baixo persistem nas chaves `amazoff:products:v2` e `amazoff:lowStockThreshold:v2` em `localStorage`. A store lê as chaves anteriores `v1` e também dados antigos em `sessionStorage`. O catálogo remoto fica em cache por 30 minutos; sem conexão, são usados o cache remoto salvo, um snapshot persistido ou o catálogo JSON local. Ao sincronizar a API, produtos de usuários são mantidos e não são substituídos; estado local de estoque, vendas e avaliações dos itens remotos também é preservado. Produtos JSON antigos são arquivados, não apagados, enquanto histórico e carrinho podem continuar resolvendo seus IDs.
 
 Usuários, sessão, lojas, carrinho e pedidos ficam em `amazoff:users:v1`, `amazoff:current-user:v1`, `amazoff:stores:v1`, `amazoff:cart:v1` e `amazoff:orders:v1`. Cada usuário recebe uma loja (`storeId`) no cadastro; o nome inicial é “Loja de [nome]” e pode ser alterado, junto com a descrição, nas configurações. A foto de perfil aceita JPEG, PNG e WebP até 8 MB, é redimensionada para no máximo 640 px e comprimida para até 320 KB antes de ser salva como Data URL no perfil. A prévia, substituição e remoção são locais.
 
-Cada produto possui `storeId`. Os produtos mockados pertencem a lojas fictícias públicas definidas em `data.js`; os produtos novos recebem automaticamente a loja do usuário autenticado. A vitrine e os detalhes são públicos e mostram o link “Vendido por”. A página `loja.html` lista produtos e avaliações agregadas dos produtos daquela loja. O gerenciamento filtra para a loja do usuário. A store verifica a sessão e a propriedade antes de criar, editar, excluir ou alterar estoque; a associação original é preservada nas edições.
+Cada produto possui `storeId`. Itens DummyJSON usam a loja fixa e sem proprietário “Catálogo de demonstração DummyJSON”; eles não representam vendedores e não podem ser editados nem removidos por usuários. Produtos novos recebem a loja do usuário autenticado. A vitrine e os detalhes são públicos e mostram o link “Vendido por”. A página `loja.html` lista produtos e avaliações agregadas dos produtos daquela loja. O gerenciamento filtra para a loja do usuário. A store verifica a sessão e a propriedade antes de criar, editar, excluir ou alterar estoque; a associação original é preservada nas edições.
 
 Produtos persistidos antigos sem associação confiável são ligados a `store-legacy`, sem proprietário. Assim continuam visíveis no catálogo, sem serem atribuídos indevidamente a um usuário. Produtos novos e modificações legadas continuam no `localStorage`; `products-data.json` não é alterado.
 
 A senha é guardada como hash SHA-256 pelo Web Crypto quando disponível; o fallback é apenas um hash local simples. Avaliações podem ser ligadas ao usuário atual.
 
-O carrinho valida o estoque ao adicionar e alterar quantidades. Na compra, a store valida todos os itens antes de atualizar qualquer produto, reduz estoque, atualiza quantidade vendida e devolve os itens para gravação do pedido. O carrinho é limpo após sucesso. Não há cobrança ou pagamento.
+O botão de carrinho abre um modal para revisar o produto, escolher a quantidade e confirmar a adição; uma nova adição atualiza a quantidade da linha existente, sem duplicar o produto. No carrinho, cada linha pode ser selecionada individualmente ou em conjunto; a seleção e as quantidades ficam persistidas em `amazoff:cart:v1`. O resumo considera apenas os itens selecionados. A compra valida o estoque de todos eles antes de atualizar qualquer produto, reduz estoque, atualiza quantidade vendida e grava o pedido no histórico. Após o sucesso, somente os produtos comprados saem do carrinho; os demais permanecem. Não há cobrança ou pagamento.
 
 ## Limitações
 
@@ -42,4 +42,4 @@ Autenticação e autorização são demonstrações inteiramente no navegador. A
 
 ## Verificação
 
-Checagem de sintaxe: `for f in js/*.js; do node --check "$f"; done` (a partir de `frontend/`). O catálogo JSON tem 150 IDs únicos distribuídos em 15 categorias. Verificações locais da store cobrem busca, CRUD, estoque, avaliações, atualização de compra, bloqueio por estoque insuficiente e migração de chave antiga. Para validação visual, abra as cinco páginas em viewport desktop e móvel; os fluxos de conta dependem de navegador com `localStorage` e Web Crypto habilitados.
+Checagem de sintaxe: `for f in js/*.js; do node --check "$f"; done` (a partir de `frontend/`). O endpoint é `https://dummyjson.com/products?limit=150`; as categorias da API são apresentadas em português. Se a API falhar, o catálogo continua funcional com os dados JSON e placeholders discretos para imagens locais ausentes. Verificações da integração cobrem mapeamento, cache, fallback offline, busca, filtros, estoque, avaliações, compra e preservação de produtos dos usuários.

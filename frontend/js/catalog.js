@@ -218,6 +218,12 @@
             }
         }
 
+        if (average === null && product && Number.isFinite(product.avaliacaoExterna)) {
+            ratingEl.classList.add('is-external');
+            ratingEl.textContent = '★ ' + product.avaliacaoExterna.toFixed(1).replace('.', ',');
+            return ratingEl;
+        }
+
         const reviewsCount = product && Array.isArray(product.reviews) ? product.reviews.length : 0;
         if (average === null) {
             ratingEl.classList.add('is-empty');
@@ -377,7 +383,9 @@
                 'placeholder-text',
                 hasActiveFilters()
                     ? 'Nenhum produto encontrado para os filtros aplicados.'
-                    : 'Nenhum produto disponível no catálogo.'
+                    : namespace.store && namespace.store.getAll().length === 0
+                        ? 'Nenhum produto com fotografia válida está disponível na loja Amazoff.'
+                        : 'Nenhum produto disponível no catálogo.'
             );
             emptyBox.appendChild(emptyTitle);
             emptyBox.appendChild(emptyText);

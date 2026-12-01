@@ -227,7 +227,9 @@
             'p',
             'detail-rating',
             average === null
-                ? 'Sem avaliações'
+                ? (Number.isFinite(product.avaliacaoExterna)
+                    ? '★ ' + formatRating(product.avaliacaoExterna) + ' de 5'
+                    : 'Sem avaliações')
                 : '★ ' + formatRating(average) + ' de 5 (' + reviews.length + (reviews.length === 1 ? ' avaliação)' : ' avaliações)')
         );
         info.appendChild(ratingEl);

@@ -3,7 +3,6 @@
 
     const namespace = global.AmazOFF || (global.AmazOFF = {});
     const STORAGE_KEY = 'amazoff:products:v2';
-    const SEED_STORAGE_KEY = 'amazoff:products-json-seeded:v1';
     const STORES_STORAGE_KEY = 'amazoff:stores:v1';
     const USERS_STORAGE_KEY = 'amazoff:users:v1';
     const SESSION_STORAGE_KEY = 'amazoff:current-user:v1';
@@ -11,6 +10,8 @@
     const THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v2';
     const LEGACY_THRESHOLD_STORAGE_KEY = 'amazoff:lowStockThreshold:v1';
     const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+    const DUMMYJSON_PRODUCT_ID_OFFSET = 200000;
+    const DUMMYJSON_STORE_ID = 'store-dummyjson-demo';
     let dataModule = namespace.data;
 
     if (!dataModule && typeof require === 'function') {
@@ -34,20 +35,12 @@
     }
 
     function cloneProduct(product) {
-        return {
-            id: product.id,
-            nome: product.nome,
-            descricao: product.descricao,
-            preco: product.preco,
-            categoria: product.categoria,
-            marca: product.marca,
-            imagem: product.imagem,
-            estoque: product.estoque,
+        const clone = Object.assign({}, product, {
             storeId: product.storeId || 'store-legacy',
-            quantidadeVendida: product.quantidadeVendida,
-            criadoEm: product.criadoEm,
             reviews: Array.isArray(product.reviews) ? product.reviews.map(cloneReview) : []
-        };
+        });
+        if (Array.isArray(product.imagens)) clone.imagens = product.imagens.slice();
+        return clone;
     }
 
     function createDomainError(code, message) {
@@ -125,10 +118,6 @@
         } catch (err) { return null; }
     }
 
-    function hasSeededInitialProducts(storage) {
-        try { return storage && storage.getItem(SEED_STORAGE_KEY) === 'true'; } catch (err) { return true; }
-    }
-
     function parsePositiveId(id) {
         if (id === undefined || id === null || id === '') {
             return null;
@@ -158,12 +147,69 @@
                 source = config.initialProducts;
             } else {
                 const stored = this._loadFromStorage();
-                source = stored || dataModule.cloneInitialProducts();
-                if (stored && this._storage && !hasSeededInitialProducts(this._storage)) {
-                    const existingIds = new Set(source.map(function (product) { return product.id; }));
-                    dataModule.cloneInitialProducts().forEach(function (product) {
-                        if (!existingIds.has(product.id)) { source.push(product); needsSeedSave = true; }
+                const initialProducts = dataModule.cloneInitialProducts();
+                if (!stored) {
+                    source = initialProducts;
+                    needsSeedSave = dataModule.isDummyJsonCatalogActive();
+                } else if (dataModule.isDummyJsonCatalogActive()) {
+                    const storedDemoByApiId = new Map(stored.filter(function (product) {
+                        return product.origem === 'dummyjson' && Number.isInteger(product.apiProductId);
+                    }).map(function (product) {
+                        return [product.apiProductId, product];
+                    }));
+                    const localProducts = stored.filter(function (product) {
+                        return product.origem !== 'dummyjson';
+                    }).map(function (product) {
+                        if (dataModule.isLegacySeedProduct(product)) {
+                            return Object.assign({}, product, { catalogArchived: true });
+                        }
+                        return product;
                     });
+                    const usedIds = new Set(localProducts.map(function (product) { return product.id; }));
+                    let alternateId = Math.max.apply(null, Array.from(usedIds).concat([DUMMYJSON_PRODUCT_ID_OFFSET])) + 1;
+                    const refreshedDemoProducts = initialProducts.map(function (product) {
+                        const previous = storedDemoByApiId.get(product.apiProductId);
+                        let id = previous && !usedIds.has(previous.id) ? previous.id : product.id;
+                        if (usedIds.has(id)) {
+                            while (usedIds.has(alternateId)) alternateId += 1;
+                            id = alternateId++;
+                        }
+                        usedIds.add(id);
+                        if (!previous) return Object.assign({}, product, { id: id });
+                        return Object.assign({}, product, {
+                            id: id,
+                            estoque: previous.estoque,
+                            quantidadeVendida: previous.quantidadeVendida || 0,
+                            criadoEm: previous.criadoEm || product.criadoEm,
+                            reviews: Array.isArray(previous.reviews) ? previous.reviews : []
+                        });
+                    });
+                    source = refreshedDemoProducts.concat(localProducts);
+                    needsSeedSave = JSON.stringify(source.map(cloneProduct)) !==
+                        JSON.stringify(stored.map(cloneProduct));
+                } else {
+                    const seedIds = new Set(initialProducts.map(function (product) { return product.id; }));
+                    const storedById = new Map(stored.filter(function (product) {
+                        return product.origem !== 'dummyjson';
+                    }).map(function (product) { return [product.id, product]; }));
+                    const localSeeds = initialProducts.map(function (product) {
+                        const previous = storedById.get(product.id);
+                        if (!previous) return product;
+                        const restored = Object.assign({}, product, previous);
+                        delete restored.catalogArchived;
+                        return restored;
+                    });
+                    const userProducts = stored.filter(function (product) {
+                        return product.origem !== 'dummyjson' && !seedIds.has(product.id);
+                    });
+                    const archivedDemoProducts = stored.filter(function (product) {
+                        return product.origem === 'dummyjson';
+                    }).map(function (product) {
+                        return Object.assign({}, product, { catalogArchived: true });
+                    });
+                    source = localSeeds.concat(userProducts, archivedDemoProducts);
+                    needsSeedSave = JSON.stringify(source.map(cloneProduct)) !==
+                        JSON.stringify(stored.map(cloneProduct));
                 }
             }
 
@@ -177,7 +223,6 @@
             this._nextProductId = this._computeNextProductId();
             this._nextReviewId = this._computeNextReviewId();
             if (!hasCustomProducts && this._storage && typeof this._storage.setItem === 'function') {
-                try { this._storage.setItem(SEED_STORAGE_KEY, 'true'); } catch (err) { /* Catalog remains available in memory. */ }
                 if (needsSeedSave || this._needsStoreMigration) this._saveToStorage();
             }
         }
@@ -282,6 +327,13 @@
                 const saved = JSON.parse(this._storage.getItem(STORES_STORAGE_KEY) || '[]');
                 const byId = new Map(defaults.map(function (store) { return [store.id, store]; }));
                 if (Array.isArray(saved)) saved.forEach(function (store) { if (store && store.id) byId.set(store.id, Object.assign({}, store)); });
+                if (byId.has(DUMMYJSON_STORE_ID)) {
+                    byId.set(DUMMYJSON_STORE_ID, Object.assign({}, byId.get(DUMMYJSON_STORE_ID), {
+                        ownerId: null,
+                        nome: 'Catálogo de demonstração DummyJSON',
+                        descricao: 'Produtos e imagens da API pública DummyJSON; não representa um vendedor do marketplace.'
+                    }));
+                }
                 return Array.from(byId.values());
             } catch (err) { return defaults; }
         }
@@ -350,7 +402,9 @@
         }
 
         getProductsByStore(storeId) {
-            return this._products.filter(function (product) { return product.storeId === String(storeId); }).map(cloneProduct);
+            return this._products.filter(function (product) {
+                return product.storeId === String(storeId) && product.catalogArchived !== true;
+            }).map(cloneProduct);
         }
 
         getProductsForCurrentUser() {
@@ -427,6 +481,7 @@
 
             return this._products
                 .filter(function (product) {
+                    if (product.catalogArchived === true) return false;
                     if (search && normalizeSearchText(product.nome).indexOf(search) === -1) {
                         return false;
                     }
@@ -441,6 +496,7 @@
         getCategories() {
             const categories = new Set();
             this._products.forEach(function (product) {
+                if (product.catalogArchived === true) return;
                 if (typeof product.categoria === 'string' && product.categoria.trim().length > 0) {
                     categories.add(product.categoria.trim());
                 }
@@ -695,7 +751,7 @@
                 : parseValidStock(threshold);
             return this._products
                 .filter(function (product) {
-                    return product.estoque <= targetLimit;
+                    return product.catalogArchived !== true && product.estoque <= targetLimit;
                 })
                 .map(cloneProduct);
         }

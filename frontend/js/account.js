@@ -165,11 +165,162 @@
         dialog.querySelector('[name=senha]').autocomplete = mode === 'login' ? 'current-password' : 'new-password'; dialog.querySelector('[data-auth-switch]').textContent = mode === 'login' ? 'Criar uma conta' : 'Já tenho conta';
         if (!preserveFeedback) setFeedback(dialog.querySelector('.form-feedback'), '', '');
     }
-    function addCart(id) {
-        const product = window.AmazOFF.store.getById(id); if (!product || product.estoque < 1) { alert('Este produto está sem estoque.'); return; }
-        const cart = read(keys.cart, []); const row = cart.find(x => x.id === product.id);
-        if (row) { if (row.quantidade >= product.estoque) { alert('Quantidade máxima disponível: ' + product.estoque + '.'); return; } row.quantidade++; } else cart.push({ id: product.id, quantidade: 1 });
-        write(keys.cart, cart); refreshHeader();
+    function addCart(id, quantity) {
+        const product = window.AmazOFF.store.getById(id);
+        const amount = Number(quantity);
+        if (!product || product.estoque < 1) return 'Este produto está sem estoque.';
+        if (!Number.isInteger(amount) || amount < 1) return 'Informe uma quantidade válida.';
+
+        const storedCart = read(keys.cart, []);
+        const cart = Array.isArray(storedCart) ? storedCart : [];
+        const row = cart.find(item => item.id === product.id);
+        const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
+        if (currentQuantity + amount > product.estoque) {
+            return 'Há apenas ' + Math.max(0, product.estoque - currentQuantity) + ' unidade(s) disponível(is) para adicionar.';
+        }
+
+        if (row) {
+            row.quantidade = currentQuantity + amount;
+            row.selected = true;
+        } else {
+            cart.push({ id: product.id, quantidade: amount, selected: true });
+        }
+        write(keys.cart, cart);
+        refreshHeader();
+        return '';
+    }
+    function getAddCartDialog() {
+        let dialog = document.getElementById('add-cart-dialog');
+        if (dialog) return dialog;
+
+        dialog = document.createElement('dialog');
+        dialog.id = 'add-cart-dialog';
+        dialog.className = 'add-cart-dialog';
+        dialog.setAttribute('aria-labelledby', 'add-cart-title');
+        dialog.innerHTML = '<div class="add-cart-dialog__content">' +
+            '<button type="button" class="dialog-x" data-add-cart-close aria-label="Fechar">×</button>' +
+            '<h2 id="add-cart-title">Adicionar ao carrinho</h2>' +
+            '<div class="add-cart-product"><div class="add-cart-product__media" data-add-cart-media></div>' +
+            '<div class="add-cart-product__info"><h3 data-add-cart-name></h3><p data-add-cart-brand></p>' +
+            '<p>Preço unitário <b data-add-cart-price></b></p><p data-add-cart-in-cart></p></div></div>' +
+            '<label class="add-cart-quantity-label" for="add-cart-quantity">Quantidade</label>' +
+            '<div class="cart-quantity-control add-cart-quantity-control">' +
+            '<button type="button" data-add-quantity="-1" aria-label="Diminuir quantidade">−</button>' +
+            '<input id="add-cart-quantity" type="number" min="1" step="1" value="1" data-add-cart-quantity>' +
+            '<button type="button" data-add-quantity="1" aria-label="Aumentar quantidade">+</button></div>' +
+            '<p class="add-cart-total">Total <b data-add-cart-total></b></p>' +
+            '<p class="form-feedback" data-add-cart-feedback role="alert" aria-live="polite"></p>' +
+            '<button type="button" class="btn btn--buy" data-confirm-add-cart>Adicionar ao carrinho</button></div>';
+        document.body.append(dialog);
+
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) {
+                dialog.close();
+                return;
+            }
+            if (event.target.closest('[data-add-cart-close]')) {
+                dialog.close();
+                return;
+            }
+            const stepButton = event.target.closest('[data-add-quantity]');
+            if (stepButton) {
+                const input = dialog.querySelector('[data-add-cart-quantity]');
+                const current = Number(input.value) || 0;
+                input.value = String(Math.max(1, current + Number(stepButton.dataset.addQuantity)));
+                updateAddCartDialog(true);
+                return;
+            }
+            if (event.target.closest('[data-confirm-add-cart]')) {
+                const productId = Number(dialog.dataset.productId);
+                const input = dialog.querySelector('[data-add-cart-quantity]');
+                const error = addCart(productId, input.value);
+                if (error) {
+                    dialog.querySelector('[data-add-cart-feedback]').textContent = error;
+                    updateAddCartDialog(true);
+                    return;
+                }
+                dialog.close();
+                const toast = document.getElementById('cart-feedback-toast') || document.body.appendChild(document.createElement('div'));
+                toast.id = 'cart-feedback-toast';
+                toast.className = 'cart-feedback-toast';
+                toast.setAttribute('role', 'status');
+                toast.textContent = 'Adicionado ao carrinho';
+                toast.hidden = false;
+                clearTimeout(toast._timer);
+                toast._timer = setTimeout(() => { toast.hidden = true; }, 1300);
+            }
+        });
+        dialog.addEventListener('input', event => {
+            if (event.target.matches('[data-add-cart-quantity]')) updateAddCartDialog(true);
+        });
+        dialog.addEventListener('change', event => {
+            if (event.target.matches('[data-add-cart-quantity]')) updateAddCartDialog(true);
+        });
+        return dialog;
+    }
+    function updateAddCartDialog(showValidation) {
+        const dialog = document.getElementById('add-cart-dialog');
+        if (!dialog) return;
+        const product = window.AmazOFF.store.getById(dialog.dataset.productId);
+        if (!product) return;
+
+        const storedCart = read(keys.cart, []);
+        const row = Array.isArray(storedCart) && storedCart.find(item => item.id === product.id);
+        const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
+        const available = Math.max(0, product.estoque - currentQuantity);
+        const input = dialog.querySelector('[data-add-cart-quantity]');
+        const quantity = Number(input.value);
+        const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= available;
+        const minus = dialog.querySelector('[data-add-quantity="-1"]');
+        const plus = dialog.querySelector('[data-add-quantity="1"]');
+        const submit = dialog.querySelector('[data-confirm-add-cart]');
+
+        input.max = String(available);
+        minus.disabled = !Number.isInteger(quantity) || quantity <= 1;
+        plus.disabled = !valid || quantity >= available;
+        submit.disabled = !valid;
+        dialog.querySelector('[data-add-cart-total]').textContent = valid ? money(product.preco * quantity) : '—';
+
+        const feedback = dialog.querySelector('[data-add-cart-feedback]');
+        if (available === 0) {
+            feedback.textContent = 'A quantidade disponível já está no carrinho.';
+        } else if (showValidation && !valid) {
+            feedback.textContent = 'Escolha uma quantidade entre 1 e ' + available + '.';
+        } else {
+            feedback.textContent = '';
+        }
+    }
+    function openAddCartDialog(id) {
+        const product = window.AmazOFF.store.getById(id);
+        if (!product || product.estoque < 1) return;
+
+        const dialog = getAddCartDialog();
+        const storedCart = read(keys.cart, []);
+        const row = Array.isArray(storedCart) && storedCart.find(item => item.id === product.id);
+        const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
+        const imageArea = dialog.querySelector('[data-add-cart-media]');
+        imageArea.replaceChildren();
+        if (product.imagem) {
+            const image = document.createElement('img');
+            image.src = product.imagem;
+            image.alt = product.nome;
+            image.onerror = () => image.replaceWith(createAccountElement('div', 'add-cart-product__placeholder', product.categoria || 'Produto'));
+            imageArea.append(image);
+        } else {
+            imageArea.append(createAccountElement('div', 'add-cart-product__placeholder', product.categoria || 'Produto'));
+        }
+        dialog.dataset.productId = String(product.id);
+        dialog.querySelector('[data-add-cart-name]').textContent = product.nome;
+        dialog.querySelector('[data-add-cart-brand]').textContent = [product.marca, product.modelo].filter(Boolean).join(' · ');
+        dialog.querySelector('[data-add-cart-price]').textContent = money(product.preco);
+        dialog.querySelector('[data-add-cart-in-cart]').textContent = currentQuantity
+            ? 'No carrinho: ' + currentQuantity + ' un. · disponíveis para adicionar: ' + Math.max(0, product.estoque - currentQuantity)
+            : 'Disponíveis para adicionar: ' + product.estoque + ' un.';
+        const input = dialog.querySelector('[data-add-cart-quantity]');
+        input.value = '1';
+        updateAddCartDialog(false);
+        if (!dialog.open) dialog.showModal();
+        input.focus();
     }
     function renderPage() {
         const root = document.getElementById('account-page'); if (!root) return;
@@ -229,14 +380,158 @@
         const element = document.createElement(tag); if (className) element.className = className; element.textContent = text; return element;
     }
     function renderCart(root) {
-        const cart = read(keys.cart, []); let total = 0; root.innerHTML = '<section class="cart-layout"><div class="surface-card account-section"><p class="eyebrow">SUA SELEÇÃO</p><h1>Carrinho de compras</h1><div id="cart-items"></div></div><aside class="surface-card cart-summary"><h2>Resumo do pedido</h2><p>Subtotal <b id="cart-total"></b></p><p class="form-feedback" role="alert" id="cart-feedback"></p><button class="btn btn--buy" id="checkout">Finalizar compra</button><a href="index.html">Continuar comprando</a></aside></section>';
+        const storedCart = read(keys.cart, []);
+        const cart = Array.isArray(storedCart) ? storedCart : [];
+        let needsSelectionSave = false;
+        cart.forEach(row => {
+            if (typeof row.selected !== 'boolean') {
+                row.selected = true;
+                needsSelectionSave = true;
+            }
+        });
+        if (needsSelectionSave) write(keys.cart, cart);
+
+        root.innerHTML = '<section class="cart-layout"><div class="surface-card account-section"><p class="eyebrow">SUA SELEÇÃO</p><h1>Carrinho de compras</h1>' +
+            '<div class="cart-select-all"><label><input id="cart-select-all" type="checkbox"> Selecionar todos</label></div>' +
+            '<div id="cart-items"></div></div><aside class="surface-card cart-summary"><h2>Resumo do pedido</h2>' +
+            '<p>Produtos selecionados <b id="cart-selected-count"></b></p><p>Total da compra <b id="cart-total"></b></p>' +
+            '<p class="form-feedback" role="alert" id="cart-feedback"></p><button class="btn btn--buy" id="checkout">Finalizar compra</button>' +
+            '<a href="index.html">Continuar comprando</a></aside></section>';
         const items = root.querySelector('#cart-items');
-        if (!cart.length) items.innerHTML = '<div class="empty-state"><h2>Seu carrinho está vazio</h2><p>Encontre algo especial para levar para casa.</p><a class="btn btn--buy" href="index.html">Explorar catálogo</a></div>';
-        cart.forEach(row => { const p = window.AmazOFF.store.getById(row.id); if (!p) return; total += p.preco * row.quantidade; const item = document.createElement('article'); item.className = 'cart-row'; item.innerHTML = '<img src="' + escapeAttr(p.imagem) + '" alt=""><div><b>' + escapeHtml(p.nome) + '</b><p>' + money(p.preco) + '</p><label>Quantidade <input type="number" min="1" max="' + p.estoque + '" value="' + row.quantidade + '" data-quantity="' + p.id + '"></label></div><button class="text-button danger-text" data-remove="' + p.id + '">Remover</button>'; items.append(item); });
-        root.querySelector('#cart-total').textContent = money(total);
-        items.addEventListener('change', e => { const id = Number(e.target.dataset.quantity); if (!id) return; const p = window.AmazOFF.store.getById(id); const n = Number(e.target.value); if (!Number.isInteger(n) || n < 1 || n > p.estoque) { e.target.value = cart.find(x => x.id === id).quantidade; root.querySelector('#cart-feedback').textContent = 'Quantidade inválida para o estoque disponível.'; return; } cart.find(x => x.id === id).quantidade = n; write(keys.cart, cart); renderPage(); refreshHeader(); });
-        items.addEventListener('click', e => { const btn = e.target.closest('[data-remove]'); if (!btn) return; write(keys.cart, cart.filter(x => x.id !== Number(btn.dataset.remove))); renderPage(); refreshHeader(); });
-        root.querySelector('#checkout').addEventListener('click', () => { if (!user()) { openAuth('login'); return; } if (!cart.length) return; if (!confirm('Confirmar compra simulada no valor de ' + money(total) + '?')) return; try { window.AmazOFF.store.reload(); const purchased = window.AmazOFF.store.purchase(cart); const orders = read(keys.orders, []); orders.push({ id: Date.now(), userId: user().id, items: purchased, total: purchased.reduce((sum, item) => sum + item.preco * item.quantidade, 0), criadoEm: new Date().toISOString() }); write(keys.orders, orders); write(keys.cart, []); renderPage(); refreshHeader(); alert('Compra realizada! Seu pedido foi registrado no histórico.'); } catch (err) { root.querySelector('#cart-feedback').textContent = err.message; } });
+        const visibleRows = cart.filter(row => window.AmazOFF.store.getById(row.id));
+        if (!visibleRows.length) {
+            items.innerHTML = '<div class="empty-state"><h2>Seu carrinho está vazio</h2><p>Encontre algo especial para levar para casa.</p><a class="btn btn--buy" href="index.html">Explorar catálogo</a></div>';
+            root.querySelector('.cart-select-all').hidden = true;
+        }
+        visibleRows.forEach(row => {
+            const product = window.AmazOFF.store.getById(row.id);
+            const atStockLimit = row.quantidade >= product.estoque;
+            const item = document.createElement('article');
+            item.className = 'cart-row';
+            item.innerHTML = (product.imagem
+                ? '<img src="' + escapeAttr(product.imagem) + '" alt="">'
+                : '<div class="cart-row__image-fallback">Imagem indisponível</div>') +
+                '<div class="cart-row__content"><label class="cart-row__selection"><input type="checkbox" data-cart-select="' + product.id + '"' +
+                (row.selected !== false ? ' checked' : '') + '> Selecionar para compra</label><b>' + escapeHtml(product.nome) +
+                '</b><p class="cart-row__unit-price">' + money(product.preco) + ' cada</p><p class="cart-row__subtotal">Subtotal: ' +
+                money(product.preco * row.quantidade) + '</p></div><div class="cart-row__controls">' +
+                '<div class="cart-quantity-control"><button type="button" data-quantity-step="-1" data-product-id="' + product.id +
+                '" aria-label="Diminuir quantidade de ' + escapeAttr(product.nome) + '"' + (row.quantidade <= 1 ? ' disabled' : '') +
+                '>−</button><span data-cart-quantity="' + product.id + '" aria-live="polite">' + row.quantidade +
+                '</span><button type="button" data-quantity-step="1" data-product-id="' + product.id +
+                '" aria-label="Aumentar quantidade de ' + escapeAttr(product.nome) + '"' + (atStockLimit ? ' disabled' : '') +
+                '>+</button></div><p class="cart-row__stock-limit"' + (atStockLimit ? '' : ' hidden') +
+                '>Limite de estoque atingido</p><button class="text-button danger-text" data-remove="' + product.id +
+                '">Remover</button></div>';
+            const image = item.querySelector('img');
+            if (image) image.addEventListener('error', () => image.replaceWith(createAccountElement('div', 'cart-row__image-fallback', 'Imagem indisponível')), { once: true });
+            items.append(item);
+        });
+
+        const updateSummary = () => {
+            const selectedRows = visibleRows.filter(row => row.selected !== false);
+            const selectedUnits = selectedRows.reduce((sum, row) => sum + Number(row.quantidade), 0);
+            const total = selectedRows.reduce((sum, row) => {
+                const product = window.AmazOFF.store.getById(row.id);
+                return sum + (product ? product.preco * row.quantidade : 0);
+            }, 0);
+            root.querySelector('#cart-selected-count').textContent = selectedRows.length +
+                (selectedRows.length === 1 ? ' produto' : ' produtos') + ' · ' + selectedUnits +
+                (selectedUnits === 1 ? ' unidade' : ' unidades');
+            root.querySelector('#cart-total').textContent = money(total);
+            const selectAll = root.querySelector('#cart-select-all');
+            selectAll.checked = visibleRows.length > 0 && selectedRows.length === visibleRows.length;
+            selectAll.indeterminate = selectedRows.length > 0 && selectedRows.length < visibleRows.length;
+        };
+        updateSummary();
+
+        root.querySelector('#cart-select-all').addEventListener('change', event => {
+            cart.forEach(row => { row.selected = event.target.checked; });
+            write(keys.cart, cart);
+            visibleRows.forEach(row => {
+                const checkbox = items.querySelector('[data-cart-select="' + row.id + '"]');
+                if (checkbox) checkbox.checked = row.selected;
+            });
+            root.querySelector('#cart-feedback').textContent = '';
+            updateSummary();
+        });
+        items.addEventListener('change', event => {
+            const checkbox = event.target.closest('[data-cart-select]');
+            if (!checkbox) return;
+            const row = cart.find(item => item.id === Number(checkbox.dataset.cartSelect));
+            if (!row) return;
+            row.selected = checkbox.checked;
+            write(keys.cart, cart);
+            root.querySelector('#cart-feedback').textContent = '';
+            updateSummary();
+        });
+        items.addEventListener('click', event => {
+            const removeButton = event.target.closest('[data-remove]');
+            if (removeButton) {
+                write(keys.cart, cart.filter(row => row.id !== Number(removeButton.dataset.remove)));
+                renderPage();
+                refreshHeader();
+                return;
+            }
+            const quantityButton = event.target.closest('[data-quantity-step]');
+            if (!quantityButton) return;
+            const id = Number(quantityButton.dataset.productId);
+            const row = cart.find(item => item.id === id);
+            const product = window.AmazOFF.store.getById(id);
+            if (!row || !product) return;
+            const nextQuantity = Number(row.quantidade) + Number(quantityButton.dataset.quantityStep);
+            if (nextQuantity < 1 || nextQuantity > product.estoque) {
+                root.querySelector('#cart-feedback').textContent = 'A quantidade deve ficar entre 1 e ' + product.estoque + '.';
+                return;
+            }
+            row.quantidade = nextQuantity;
+            write(keys.cart, cart);
+            renderPage();
+            refreshHeader();
+        });
+        root.querySelector('#checkout').addEventListener('click', () => {
+            const selectedCart = cart.filter(row => row.selected !== false);
+            if (!selectedCart.length) {
+                root.querySelector('#cart-feedback').textContent = 'Selecione pelo menos um produto para finalizar a compra.';
+                return;
+            }
+            if (!user()) {
+                openAuth('login');
+                return;
+            }
+            const selectedTotal = selectedCart.reduce((sum, row) => {
+                const product = window.AmazOFF.store.getById(row.id);
+                return sum + (product ? product.preco * row.quantidade : 0);
+            }, 0);
+            if (!confirm('Confirmar compra simulada de ' + selectedCart.length + ' produto(s) no valor de ' + money(selectedTotal) + '?')) return;
+
+            try {
+                window.AmazOFF.store.reload();
+                selectedCart.forEach(row => {
+                    const product = window.AmazOFF.store.getById(row.id);
+                    if (!product || !Number.isInteger(Number(row.quantidade)) || Number(row.quantidade) < 1 || Number(row.quantidade) > product.estoque) {
+                        throw new Error('Estoque insuficiente para ' + (product ? product.nome : 'um produto') + '. Revise o carrinho.');
+                    }
+                });
+                const purchased = window.AmazOFF.store.purchase(selectedCart);
+                const purchasedIds = new Set(purchased.map(item => item.id));
+                const orders = read(keys.orders, []);
+                orders.push({
+                    id: Date.now(),
+                    userId: user().id,
+                    items: purchased,
+                    total: purchased.reduce((sum, item) => sum + item.preco * item.quantidade, 0),
+                    criadoEm: new Date().toISOString()
+                });
+                write(keys.orders, orders);
+                write(keys.cart, cart.filter(row => !purchasedIds.has(row.id)));
+                renderPage();
+                refreshHeader();
+                alert('Compra realizada! Seu pedido foi registrado no histórico.');
+            } catch (error) {
+                root.querySelector('#cart-feedback').textContent = error.message;
+            }
+        });
     }
     function escapeHtml(value) { return String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
     function escapeAttr(value) { return escapeHtml(value); }
@@ -247,13 +542,7 @@
             if (!e.target.closest('#account-slot')) document.querySelectorAll('.account-menu').forEach(m => m.hidden = true);
             const add = e.target.closest('[data-add-cart]');
             if (add && !add.disabled) {
-                addCart(add.dataset.addCart);
-                add.classList.add('is-added');
-                add.setAttribute('aria-label', 'Produto adicionado ao carrinho');
-                const toast = document.getElementById('cart-feedback-toast') || document.body.appendChild(document.createElement('div'));
-                toast.id = 'cart-feedback-toast'; toast.className = 'cart-feedback-toast'; toast.setAttribute('role', 'status'); toast.textContent = 'Adicionado ao carrinho'; toast.hidden = false;
-                clearTimeout(toast._timer); toast._timer = setTimeout(() => { toast.hidden = true; }, 1300);
-                setTimeout(() => { if (document.body.contains(add)) { add.classList.remove('is-added'); add.setAttribute('aria-label', add.dataset.label || 'Adicionar ao carrinho'); } }, 1300);
+                openAddCartDialog(add.dataset.addCart);
             }
         });
         refreshHeader(); renderPage();
