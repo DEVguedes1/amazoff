@@ -44,3 +44,7 @@ dependencies {
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
 }
+
+tasks.named('bootRun') {
+    standardInput = System.in
+}
