@@ -1,0 +1,15 @@
+services:
+  riak:
+    image: kefirgames/riak:2.9.2
+    platform: linux/amd64
+    hostname: riak
+    environment:
+      RIAK_STORAGE_BACKEND: bitcask
+      RIAK_RING_SIZE: "16"
+    ports:
+      - "127.0.0.1:8098:8098"
+    volumes:
+      - riak-data:/var/lib/riak
+      - ./docker/riak/cart.conf.sh:/etc/riak/prestart.d/zz-amazoff-cart.sh:ro
+volumes:
+  riak-data:
