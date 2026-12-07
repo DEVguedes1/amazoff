@@ -13,7 +13,6 @@ A entrega Aplicação Azul exige aplicação Java com Gradle, terminal, padrão 
 | Carrinho com TTL 48h | Riak KV | Acesso direto por chave de cliente/carrinho e dado efêmero; concorrência e política de siblings/Vector Clocks precisam ser definidas. |
 | Eventos e métricas diárias | Cassandra | Consultas por produto e dia; partição produto+dia e clustering temporal como ponto de partida, sujeito a volume e padrões reais. |
 
-Esta distribuição de três bancos é **PROPOSTA**, não decisão aprovada. A equipe pode optar por dois bancos, mas deve demonstrar todos os requisitos e justificar onde cada agregado ficará. Neo4j não substitui nenhum banco permitido pela especificação.
 
 ## Desenho técnico necessário antes de implementar
 
