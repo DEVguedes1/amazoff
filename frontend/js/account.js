@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const keys = { users: 'amazoff:users:v1', user: 'amazoff:current-user:v1', cart: 'amazoff:cart:v1', orders: 'amazoff:orders:v1' };
+    const keys = { guest: 'amazoff:guest-cart-id:v1', users: 'amazoff:users:v1', user: 'amazoff:current-user:v1', cart: 'amazoff:cart:v1', orders: 'amazoff:orders:v1' };
     const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (_) { return fallback; } };
     const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
     const user = () => {
@@ -8,6 +8,133 @@
         const users = read(keys.users, []);
         return (Array.isArray(users) && users.find(person => String(person.id) === String(session.id))) || session;
     };
+    let cartOwner;
+    let cartSnapshot;
+    let cartBusy = false;
+    let expiryTimer;
+
+    function cartKey() {
+        const current = user();
+        if (current) return 'cliente-' + current.id;
+        let guest = read(keys.guest, null);
+        if (!guest) {
+            guest = 'visitante-' + crypto.randomUUID();
+            write(keys.guest, guest);
+        }
+        return guest;
+    }
+
+    async function cartRequest(owner, update) {
+        let response;
+        try {
+            response = await fetch('/api/carrinhos/' + encodeURIComponent(owner), update ? {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(update)
+            } : { cache: 'no-store' });
+        } catch (_) {
+            throw new Error('Não foi possível acessar o carrinho. Tente novamente.');
+        }
+        if (response.status === 409) throw new Error('O carrinho mudou ou expirou. Confira os itens e tente novamente.');
+        if (!response.ok) throw new Error('Não foi possível sincronizar o carrinho.');
+        return response.json();
+    }
+
+    function acceptCart(owner, snapshot) {
+        if (cartKey() !== owner) return;
+        cartOwner = owner;
+        cartSnapshot = snapshot;
+        clearTimeout(expiryTimer);
+        if (snapshot.expiraEm) {
+            expiryTimer = setTimeout(() => {
+                if (cartSnapshot !== snapshot) return;
+                cartSnapshot = null;
+                refreshHeader();
+                reloadCartPage();
+            }, Math.max(0, Date.parse(snapshot.expiraEm) - Date.now() + 25));
+        }
+    }
+
+    function rowsOf(snapshot) {
+        return snapshot.itens.map(item => ({
+            id: Number(item.produtoId),
+            quantidade: item.quantidade,
+            selected: item.selecionado
+        }));
+    }
+
+    async function loadCart() {
+        const owner = cartKey();
+        let snapshot = await cartRequest(owner);
+        const legacy = owner.startsWith('visitante-') ? read(keys.cart, null) : null;
+        if (Array.isArray(legacy)) {
+            if (!snapshot.id) {
+                const items = legacy.filter(row => window.AmazOFF.store.getById(row.id))
+                    .map(row => toLine(row));
+                if (items.length) snapshot = await cartRequest(owner, { id: null, versao: 0, itens: items });
+            }
+            localStorage.removeItem(keys.cart);
+        }
+        acceptCart(owner, snapshot);
+        return rowsOf(snapshot);
+    }
+
+    async function adoptGuestCart(userId) {
+        const guest = read(keys.guest, null);
+        if (!guest) return;
+        const visitorCart = await cartRequest(guest).catch(() => null);
+        if (!visitorCart) return;
+        if (!visitorCart.itens.length) return;
+        const owner = 'cliente-' + userId;
+        const accountCart = await cartRequest(owner);
+        const lines = new Map(visitorCart.itens.map(line => [line.produtoId, line]));
+        accountCart.itens.forEach(line => lines.set(line.produtoId, line));
+        await cartRequest(owner, { id: accountCart.id, versao: accountCart.versao, itens: [...lines.values()] });
+        // The guest key loses its browser reference and expires independently in Riak.
+        localStorage.removeItem(keys.guest);
+    }
+
+    function toLine(row, prior) {
+        if (prior) return { ...prior, quantidade: row.quantidade, selecionado: row.selected !== false };
+        const product = window.AmazOFF.store.getById(row.id);
+        return {
+            produtoId: String(row.id),
+            quantidade: row.quantidade,
+            selecionado: row.selected !== false,
+            precoUnitario: product.preco,
+            nomeProdutoCapturado: product.nome
+        };
+    }
+
+    async function saveCart(rows) {
+        const owner = cartKey();
+        if (cartOwner !== owner || !cartSnapshot) throw new Error('Atualize o carrinho e tente novamente.');
+        const { id, versao, itens } = cartSnapshot;
+        const snapshot = await cartRequest(owner, {
+            id, versao,
+            itens: rows.map(row => toLine(row, itens.find(item => item.produtoId === String(row.id))))
+        });
+        acceptCart(owner, snapshot);
+    }
+
+    async function reloadCartPage() {
+        const root = document.getElementById('account-page');
+        const showCart = root && document.body.dataset.page === 'cart';
+        if (showCart) root.textContent = 'Carregando carrinho…';
+        try {
+            const rows = await loadCart();
+            refreshHeader();
+            if (showCart) renderCart(root, rows);
+        } catch (error) {
+            if (showCart) {
+                root.textContent = error.message + ' ';
+                const retry = createAccountElement('button', 'btn btn--secondary', 'Tentar novamente');
+                retry.onclick = reloadCartPage;
+                root.append(retry);
+            }
+        }
+    }
+
     const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
     const allProducts = () => window.AmazOFF.store.getAll();
     const initials = name => (name || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -119,7 +246,7 @@
             });
             button.addEventListener('click', () => { menu.hidden = !menu.hidden; }); slot.append(button, menu);
         }
-        const count = document.getElementById('cart-count'); if (count) count.textContent = read(keys.cart, []).reduce((sum, row) => sum + row.quantidade, 0);
+        const count = document.getElementById('cart-count'); if (count) count.textContent = cartSnapshot && cartOwner === cartKey() ? cartSnapshot.itens.reduce((sum, row) => sum + row.quantidade, 0) : '—';
     }
     function openAuth(mode) {
         let dialog = document.getElementById('auth-dialog');
@@ -152,7 +279,14 @@
                 const passwordHash = await digest(f.get('senha'));
                 const found = users.find(x => x.email === email && x.senhaHash === passwordHash);
                 if (!found) { setFeedback(feedback, 'E-mail ou senha inválidos.', 'error'); return; }
+                try {
+                    await adoptGuestCart(found.id);
+                } catch (error) {
+                    setFeedback(feedback, 'Entre novamente para tentar sincronizar o carrinho: ' + error.message, 'error');
+                    return;
+                }
                 write(keys.user, { id: found.id }); ensureUserStores(); dialog.close(); refreshHeader(); renderPage();
+                if (document.body.dataset.page !== 'cart') reloadCartPage();
                 if (document.body.dataset.page === 'management') window.location.reload();
             });
         }
@@ -165,14 +299,13 @@
         dialog.querySelector('[name=senha]').autocomplete = mode === 'login' ? 'current-password' : 'new-password'; dialog.querySelector('[data-auth-switch]').textContent = mode === 'login' ? 'Criar uma conta' : 'Já tenho conta';
         if (!preserveFeedback) setFeedback(dialog.querySelector('.form-feedback'), '', '');
     }
-    function addCart(id, quantity) {
+    async function addCart(id, quantity) {
         const product = window.AmazOFF.store.getById(id);
         const amount = Number(quantity);
         if (!product || product.estoque < 1) return 'Este produto está sem estoque.';
         if (!Number.isInteger(amount) || amount < 1) return 'Informe uma quantidade válida.';
 
-        const storedCart = read(keys.cart, []);
-        const cart = Array.isArray(storedCart) ? storedCart : [];
+        const cart = await loadCart();
         const row = cart.find(item => item.id === product.id);
         const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
         if (currentQuantity + amount > product.estoque) {
@@ -185,7 +318,7 @@
         } else {
             cart.push({ id: product.id, quantidade: amount, selected: true });
         }
-        write(keys.cart, cart);
+        await saveCart(cart);
         refreshHeader();
         return '';
     }
@@ -213,7 +346,7 @@
             '<button type="button" class="btn btn--buy" data-confirm-add-cart>Adicionar ao carrinho</button></div>';
         document.body.append(dialog);
 
-        dialog.addEventListener('click', event => {
+        dialog.addEventListener('click', async event => {
             if (event.target === dialog) {
                 dialog.close();
                 return;
@@ -233,10 +366,19 @@
             if (event.target.closest('[data-confirm-add-cart]')) {
                 const productId = Number(dialog.dataset.productId);
                 const input = dialog.querySelector('[data-add-cart-quantity]');
-                const error = addCart(productId, input.value);
+                if (cartBusy) return;
+                cartBusy = true;
+                let error;
+                try {
+                    error = await addCart(productId, input.value);
+                } catch (failure) {
+                    error = failure.message;
+                } finally {
+                    cartBusy = false;
+                }
                 if (error) {
-                    dialog.querySelector('[data-add-cart-feedback]').textContent = error;
                     updateAddCartDialog(true);
+                    dialog.querySelector('[data-add-cart-feedback]').textContent = error;
                     return;
                 }
                 dialog.close();
@@ -264,8 +406,7 @@
         const product = window.AmazOFF.store.getById(dialog.dataset.productId);
         if (!product) return;
 
-        const storedCart = read(keys.cart, []);
-        const row = Array.isArray(storedCart) && storedCart.find(item => item.id === product.id);
+        const row = cartSnapshot && cartOwner === cartKey() && rowsOf(cartSnapshot).find(item => item.id === product.id);
         const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
         const available = Math.max(0, product.estoque - currentQuantity);
         const input = dialog.querySelector('[data-add-cart-quantity]');
@@ -295,8 +436,7 @@
         if (!product || product.estoque < 1) return;
 
         const dialog = getAddCartDialog();
-        const storedCart = read(keys.cart, []);
-        const row = Array.isArray(storedCart) && storedCart.find(item => item.id === product.id);
+        const row = cartSnapshot && cartOwner === cartKey() && rowsOf(cartSnapshot).find(item => item.id === product.id);
         const currentQuantity = row ? Number(row.quantidade) || 0 : 0;
         const imageArea = dialog.querySelector('[data-add-cart-media]');
         imageArea.replaceChildren();
@@ -332,7 +472,7 @@
             if (current.foto) { const photo = document.createElement('img'); photo.src = current.foto; photo.alt = 'Foto de ' + current.nome; photo.className = 'avatar avatar--large profile-photo'; photo.onerror = () => photo.replaceWith(Object.assign(document.createElement('span'), { className: 'avatar avatar--large', textContent: initials(current.nome) })); root.querySelector('.profile-hero .avatar').replaceWith(photo); }
             const list = root.querySelector('#orders-list'); if (!orders.length) list.innerHTML = '<p>Suas compras aparecerão aqui.</p>'; else orders.slice().reverse().forEach(o => { const item = document.createElement('article'); item.className = 'order-row'; item.innerHTML = '<b>Pedido #' + o.id + '</b><span>' + new Date(o.criadoEm).toLocaleString('pt-BR') + '</span><span>' + money(o.total) + '</span><span>' + o.items.map(x => escapeHtml(x.nome) + ' × ' + x.quantidade).join(', ') + '</span>'; list.append(item); });
         } else if (page === 'settings') renderSettings(root, current);
-        else if (page === 'cart') renderCart(root);
+        else if (page === 'cart') reloadCartPage();
         else if (page === 'store') renderStore(root);
     }
     function renderSettings(root, current) {
@@ -379,18 +519,22 @@
     function createAccountElement(tag, className, text) {
         const element = document.createElement(tag); if (className) element.className = className; element.textContent = text; return element;
     }
-    function renderCart(root) {
-        const storedCart = read(keys.cart, []);
-        const cart = Array.isArray(storedCart) ? storedCart : [];
-        let needsSelectionSave = false;
-        cart.forEach(row => {
-            if (typeof row.selected !== 'boolean') {
-                row.selected = true;
-                needsSelectionSave = true;
+    function renderCart(root, cart) {
+        const saveAndRender = async rows => {
+            if (cartBusy) return;
+            cartBusy = true;
+            try {
+                await saveCart(rows);
+                refreshHeader();
+                renderCart(root, rowsOf(cartSnapshot));
+            } catch (error) {
+                await reloadCartPage();
+                const feedback = root.querySelector('#cart-feedback');
+                if (feedback) feedback.textContent = error.message;
+            } finally {
+                cartBusy = false;
             }
-        });
-        if (needsSelectionSave) write(keys.cart, cart);
-
+        };
         root.innerHTML = '<section class="cart-layout"><div class="surface-card account-section"><p class="eyebrow">SUA SELEÇÃO</p><h1>Carrinho de compras</h1>' +
             '<div class="cart-select-all"><label><input id="cart-select-all" type="checkbox"> Selecionar todos</label></div>' +
             '<div id="cart-items"></div></div><aside class="surface-card cart-summary"><h2>Resumo do pedido</h2>' +
@@ -446,31 +590,18 @@
         updateSummary();
 
         root.querySelector('#cart-select-all').addEventListener('change', event => {
-            cart.forEach(row => { row.selected = event.target.checked; });
-            write(keys.cart, cart);
-            visibleRows.forEach(row => {
-                const checkbox = items.querySelector('[data-cart-select="' + row.id + '"]');
-                if (checkbox) checkbox.checked = row.selected;
-            });
-            root.querySelector('#cart-feedback').textContent = '';
-            updateSummary();
+            saveAndRender(cart.map(row => ({ ...row, selected: event.target.checked })));
         });
         items.addEventListener('change', event => {
             const checkbox = event.target.closest('[data-cart-select]');
             if (!checkbox) return;
-            const row = cart.find(item => item.id === Number(checkbox.dataset.cartSelect));
-            if (!row) return;
-            row.selected = checkbox.checked;
-            write(keys.cart, cart);
-            root.querySelector('#cart-feedback').textContent = '';
-            updateSummary();
+            saveAndRender(cart.map(row => row.id === Number(checkbox.dataset.cartSelect)
+                ? { ...row, selected: checkbox.checked } : row));
         });
         items.addEventListener('click', event => {
             const removeButton = event.target.closest('[data-remove]');
             if (removeButton) {
-                write(keys.cart, cart.filter(row => row.id !== Number(removeButton.dataset.remove)));
-                renderPage();
-                refreshHeader();
+                saveAndRender(cart.filter(row => row.id !== Number(removeButton.dataset.remove)));
                 return;
             }
             const quantityButton = event.target.closest('[data-quantity-step]');
@@ -479,17 +610,15 @@
             const row = cart.find(item => item.id === id);
             const product = window.AmazOFF.store.getById(id);
             if (!row || !product) return;
-            const nextQuantity = Number(row.quantidade) + Number(quantityButton.dataset.quantityStep);
+            const nextQuantity = row.quantidade + Number(quantityButton.dataset.quantityStep);
             if (nextQuantity < 1 || nextQuantity > product.estoque) {
                 root.querySelector('#cart-feedback').textContent = 'A quantidade deve ficar entre 1 e ' + product.estoque + '.';
                 return;
             }
-            row.quantidade = nextQuantity;
-            write(keys.cart, cart);
-            renderPage();
-            refreshHeader();
+            saveAndRender(cart.map(item => item.id === id ? { ...item, quantidade: nextQuantity } : item));
         });
-        root.querySelector('#checkout').addEventListener('click', () => {
+        root.querySelector('#checkout').addEventListener('click', async () => {
+            if (cartBusy) return;
             const selectedCart = cart.filter(row => row.selected !== false);
             if (!selectedCart.length) {
                 root.querySelector('#cart-feedback').textContent = 'Selecione pelo menos um produto para finalizar a compra.';
@@ -505,6 +634,7 @@
             }, 0);
             if (!confirm('Confirmar compra simulada de ' + selectedCart.length + ' produto(s) no valor de ' + money(selectedTotal) + '?')) return;
 
+            cartBusy = true;
             try {
                 window.AmazOFF.store.reload();
                 selectedCart.forEach(row => {
@@ -513,8 +643,16 @@
                         throw new Error('Estoque insuficiente para ' + (product ? product.nome : 'um produto') + '. Revise o carrinho.');
                     }
                 });
-                const purchased = window.AmazOFF.store.purchase(selectedCart);
-                const purchasedIds = new Set(purchased.map(item => item.id));
+                const purchasedIds = new Set(selectedCart.map(item => item.id));
+                const remaining = cart.filter(row => !purchasedIds.has(row.id));
+                await saveCart(remaining);
+                let purchased;
+                try {
+                    purchased = window.AmazOFF.store.purchase(selectedCart);
+                } catch (error) {
+                    await saveCart(cart);
+                    throw error;
+                }
                 const orders = read(keys.orders, []);
                 orders.push({
                     id: Date.now(),
@@ -524,12 +662,15 @@
                     criadoEm: new Date().toISOString()
                 });
                 write(keys.orders, orders);
-                write(keys.cart, cart.filter(row => !purchasedIds.has(row.id)));
-                renderPage();
+                renderCart(root, rowsOf(cartSnapshot));
                 refreshHeader();
                 alert('Compra realizada! Seu pedido foi registrado no histórico.');
             } catch (error) {
-                root.querySelector('#cart-feedback').textContent = error.message;
+                await reloadCartPage();
+                const feedback = root.querySelector('#cart-feedback');
+                if (feedback) feedback.textContent = error.message;
+            } finally {
+                cartBusy = false;
             }
         });
     }
@@ -546,6 +687,8 @@
             }
         });
         refreshHeader(); renderPage();
+        if (document.body.dataset.page !== 'cart') reloadCartPage();
+        window.addEventListener('pageshow', event => { if (event.persisted) reloadCartPage(); });
         if (document.body.dataset.page === 'management' && !user()) openAuth('login');
     }
     const start = function () { window.AmazOFF.waitForStore(init); };
