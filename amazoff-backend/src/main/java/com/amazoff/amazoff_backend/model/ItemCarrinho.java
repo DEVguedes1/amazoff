@@ -12,6 +12,7 @@ public class ItemCarrinho {
     private int quantidade;
     private BigDecimal precoUnitario;
     private String nomeProdutoCapturado;
+    private boolean selecionado = true;
 
     public ItemCarrinho() {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
@@ -30,6 +31,10 @@ public class ItemCarrinho {
     }
 
     public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+    public boolean isSelecionado() { return selecionado; }
+    public void setSelecionado(boolean selecionado) { this.selecionado = selecionado; }
 
     public String getProdutoId() { return produtoId; }
     public void setProdutoId(String produtoId) {
