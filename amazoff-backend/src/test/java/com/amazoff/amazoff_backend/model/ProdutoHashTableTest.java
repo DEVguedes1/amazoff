@@ -217,4 +217,105 @@ class ProdutoHashTableTest {
         assertEquals(13, tabela.getTamanho());
         assertEquals(32, tabela.getCapacidade());
     }
+
+
+    @Test
+    void deveRemoverPrimeiroElementoDaCorrente() {
+        Produto[] produtos = criarProdutosComColisao(3);
+
+        for (Produto produto : produtos) {
+            tabela.inserir(produto);
+        }
+
+        // Como a inserção ocorre no início da corrente,
+        // o último produto inserido será o primeiro.
+        Produto removido = tabela.remover(produtos[2].getId());
+
+        assertSame(produtos[2], removido);
+        assertSame(produtos[0], tabela.buscar(produtos[0].getId()));
+        assertSame(produtos[1], tabela.buscar(produtos[1].getId()));
+        assertEquals(2, tabela.getTamanho());
+    }
+
+    @Test
+    void deveRemoverUltimoElementoDaCorrente() {
+        Produto[] produtos = criarProdutosComColisao(3);
+
+        for (Produto produto : produtos) {
+            tabela.inserir(produto);
+        }
+
+        Produto removido = tabela.remover(produtos[0].getId());
+
+        assertSame(produtos[0], removido);
+        assertSame(produtos[1], tabela.buscar(produtos[1].getId()));
+        assertSame(produtos[2], tabela.buscar(produtos[2].getId()));
+        assertEquals(2, tabela.getTamanho());
+    }
+
+    @Test
+    void naoDeveAlterarTamanhoAoRemoverProdutoInexistente() {
+        tabela.inserir(criarProduto());
+
+        int tamanhoAnterior = tabela.getTamanho();
+
+        assertNull(tabela.remover(
+                "018f0000-0000-7000-8000-000000000000"
+        ));
+
+        assertEquals(tamanhoAnterior, tabela.getTamanho());
+    }
+
+    @Test
+    void naoDeveInserirProdutoComIdInvalido() {
+        Produto produto = criarProduto();
+
+        // Produto gera seu próprio ID, portanto verificamos
+        // a validação utilizando a entrada nula e a busca inválida.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> tabela.inserir(null)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> tabela.buscar("id-invalido")
+        );
+
+        assertEquals(0, tabela.getTamanho());
+    }
+
+    @Test
+    void deveRedimensionarMaisDeUmaVez() {
+        Produto[] produtos = new Produto[25];
+
+        for (int i = 0; i < produtos.length; i++) {
+            produtos[i] = criarProduto();
+            tabela.inserir(produtos[i]);
+        }
+
+        assertEquals(25, tabela.getTamanho());
+        assertEquals(64, tabela.getCapacidade());
+
+        for (Produto produto : produtos) {
+            assertSame(produto, tabela.buscar(produto.getId()));
+        }
+    }
+
+    @Test
+    void naoDeveInserirIdDuplicadoAposRedimensionamento() {
+        Produto[] produtos = new Produto[13];
+
+        for (int i = 0; i < produtos.length; i++) {
+            produtos[i] = criarProduto();
+            tabela.inserir(produtos[i]);
+        }
+
+        assertEquals(32, tabela.getCapacidade());
+
+        assertFalse(tabela.inserir(produtos[0]));
+
+        assertEquals(13, tabela.getTamanho());
+        assertSame(produtos[0], tabela.buscar(produtos[0].getId()));
+    }
 }

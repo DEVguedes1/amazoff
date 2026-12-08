@@ -225,10 +225,6 @@ public class ProdutoHashTable {
         return null;
     }
 
-    public ArrayList<Bucket> getBuckets() {
-        return buckets;
-    }
-
     public int getCapacidade() {
         return capacidade;
     }
