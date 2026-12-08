@@ -31,17 +31,17 @@ A estrutura de diretórios existente foi preservada; a migração alterou o buil
 
 ## Build Java
 
-O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2 e toolchain Java 21. As dependências de desenvolvimento e testes estão declaradas em `amazoff-backend/build.gradle`. Esta documentação não afirma que o build ou os testes foram executados nesta atualização.
+O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2 e toolchain Java 21. As dependências de desenvolvimento e testes estão declaradas em `amazoff-backend/build.gradle`. Para executar a suíte, use `cd amazoff-backend && bash gradlew test`.
 
 ## Servidor local do frontend
 
-O arquivo `server.js` na raiz inicia um servidor HTTP estático com módulos nativos do Node.js, sem instalar dependências:
+O arquivo `server.js` serve o frontend e encaminha as requisições de carrinho para o backend Java, usando apenas módulos nativos do Node.js:
 
 ```sh
 node server.js
 ```
 
-Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=8080 node server.js`. Esse servidor apenas entrega os arquivos de `frontend/`; ele não é uma API de backend nem substitui o projeto Java em `amazoff-backend/`.
+Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=3001 node server.js`. O backend usa `127.0.0.1:8080` e o Riak usa `127.0.0.1:8098`.
 
 ## Documentos
 
@@ -52,3 +52,9 @@ Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=8080 node ser
 - [Diagramas](docs/MODELAGEM_MERMAID.md)
 - [Contrato de API](docs/api/README.md)
 - [Backlog local](docs/backlog/README.md)
+
+## Banco de Dados II — Carrinho no Riak
+
+O carrinho da Aplicação Azul usa o Riak KV. O backend guarda o agregado por
+cliente no bucket `amazoff_carrinhos` e bloqueia seu uso **48 horas após a
+criação**. Consulte [como rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md).

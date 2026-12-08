@@ -7,6 +7,7 @@ const path = require('node:path');
 const frontendDirectory = path.join(__dirname, 'frontend');
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
+const backend = new URL(process.env.AMAZOFF_BACKEND_URL || 'http://127.0.0.1:8080');
 const mimeTypes = {
     '.css': 'text/css; charset=utf-8',
     '.html': 'text/html; charset=utf-8',
@@ -71,7 +72,29 @@ async function findPublicFile(requestUrl, realFrontendDirectory) {
     }
 }
 
+function proxyCart(request, response, pathname) {
+    const upstream = http.request(new URL(pathname, backend), {
+        method: request.method,
+        headers: request.headers['content-type'] ? { 'Content-Type': request.headers['content-type'] } : {},
+        timeout: 12000
+    }, reply => {
+        response.writeHead(reply.statusCode, reply.headers);
+        reply.pipe(response);
+    });
+    upstream.on('timeout', () => upstream.destroy());
+    upstream.on('error', () => {
+        if (!response.headersSent) sendText(response, 503, 'Cart backend unavailable');
+        else response.destroy();
+    });
+    response.on('close', () => upstream.destroy());
+    request.pipe(upstream);
+}
+
 async function handleRequest(request, response, realFrontendDirectory) {
+    if (/^\/api\/carrinhos\/[A-Za-z0-9_-]{1,80}$/.test(request.url || '') && ['GET', 'PUT'].includes(request.method)) {
+        proxyCart(request, response, request.url);
+        return;
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
         sendText(response, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
         return;

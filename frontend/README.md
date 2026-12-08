@@ -1,6 +1,6 @@
 # AmazOFF — Frontend
 
-Frontend de loja virtual feito com HTML, CSS e JavaScript puro. O catálogo inicial é carregado do JSON por `fetch`, portanto use um servidor HTTP local. No diretório raiz do repositório, execute `python3 -m http.server 8000 --directory frontend` e abra `http://localhost:8000/`. Não abra as páginas via `file://`.
+Frontend de loja virtual feito com HTML, CSS e JavaScript puro. O catálogo inicial é carregado do JSON por `fetch`, portanto use um servidor HTTP local. No diretório raiz do repositório, execute `node server.js` e abra `http://127.0.0.1:3000/`. Inicie o Riak e o backend Java conforme o [guia do carrinho](../docs/database/riak-carrinho.md).
 
 ## Páginas
 
@@ -26,7 +26,7 @@ Todos os usuários podem comprar e gerenciar produtos. Não há papéis distinto
 
 Produtos e limite de estoque baixo persistem nas chaves `amazoff:products:v2` e `amazoff:lowStockThreshold:v2` em `localStorage`. A store lê as chaves anteriores `v1` e também dados antigos em `sessionStorage`. O catálogo remoto fica em cache por 30 minutos; sem conexão, são usados o cache remoto salvo, um snapshot persistido ou o catálogo JSON local. Ao sincronizar a API, produtos de usuários são mantidos e não são substituídos; estado local de estoque, vendas e avaliações dos itens remotos também é preservado. Produtos JSON antigos são arquivados, não apagados, enquanto histórico e carrinho podem continuar resolvendo seus IDs.
 
-Usuários, sessão, lojas, carrinho e pedidos ficam em `amazoff:users:v1`, `amazoff:current-user:v1`, `amazoff:stores:v1`, `amazoff:cart:v1` e `amazoff:orders:v1`. Cada usuário recebe uma loja (`storeId`) no cadastro; o nome inicial é “Loja de [nome]” e pode ser alterado, junto com a descrição, nas configurações. A foto de perfil aceita JPEG, PNG e WebP até 8 MB, é redimensionada para no máximo 640 px e comprimida para até 320 KB antes de ser salva como Data URL no perfil. A prévia, substituição e remoção são locais.
+Usuários, sessão, lojas e pedidos ficam em `amazoff:users:v1`, `amazoff:current-user:v1`, `amazoff:stores:v1` e `amazoff:orders:v1`. O carrinho usa o [backend Java e o Riak](../docs/database/riak-carrinho.md). Cada usuário recebe uma loja (`storeId`) no cadastro; o nome inicial é “Loja de [nome]” e pode ser alterado, junto com a descrição, nas configurações. A foto de perfil aceita JPEG, PNG e WebP até 8 MB, é redimensionada para no máximo 640 px e comprimida para até 320 KB antes de ser salva como Data URL no perfil. A prévia, substituição e remoção são locais.
 
 Cada produto possui `storeId`. Itens DummyJSON usam a loja fixa e sem proprietário “Catálogo de demonstração DummyJSON”; eles não representam vendedores e não podem ser editados nem removidos por usuários. Produtos novos recebem a loja do usuário autenticado. A vitrine e os detalhes são públicos e mostram o link “Vendido por”. A página `loja.html` lista produtos e avaliações agregadas dos produtos daquela loja. O gerenciamento filtra para a loja do usuário. A store verifica a sessão e a propriedade antes de criar, editar, excluir ou alterar estoque; a associação original é preservada nas edições.
 
@@ -34,7 +34,7 @@ Produtos persistidos antigos sem associação confiável são ligados a `store-l
 
 A senha é guardada como hash SHA-256 pelo Web Crypto quando disponível; o fallback é apenas um hash local simples. Avaliações podem ser ligadas ao usuário atual.
 
-O botão de carrinho abre um modal para revisar o produto, escolher a quantidade e confirmar a adição; uma nova adição atualiza a quantidade da linha existente, sem duplicar o produto. No carrinho, cada linha pode ser selecionada individualmente ou em conjunto; a seleção e as quantidades ficam persistidas em `amazoff:cart:v1`. O resumo considera apenas os itens selecionados. A compra valida o estoque de todos eles antes de atualizar qualquer produto, reduz estoque, atualiza quantidade vendida e grava o pedido no histórico. Após o sucesso, somente os produtos comprados saem do carrinho; os demais permanecem. Não há cobrança ou pagamento.
+O botão de carrinho abre um modal para revisar o produto, escolher a quantidade e confirmar a adição; uma nova adição atualiza a quantidade da linha existente, sem duplicar o produto. No carrinho, cada linha pode ser selecionada individualmente ou em conjunto; a seleção e as quantidades ficam persistidas no Riak junto com o carrinho. O resumo considera apenas os itens selecionados. A compra valida o estoque de todos eles antes de atualizar qualquer produto, reduz estoque, atualiza quantidade vendida e grava o pedido no histórico. Após o sucesso, somente os produtos comprados saem do carrinho; os demais permanecem. Não há cobrança ou pagamento.
 
 ## Limitações
 
