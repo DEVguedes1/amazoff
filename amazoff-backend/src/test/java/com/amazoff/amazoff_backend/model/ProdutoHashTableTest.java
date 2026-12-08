@@ -173,4 +173,48 @@ class ProdutoHashTableTest {
         fail("Não foi possível gerar produtos com colisão.");
         return new Produto[0];
     }
+
+
+    @Test
+    void naoDeveRedimensionarAntesDeUltrapassarFatorDeCarga() {
+        for (int i = 0; i < 12; i++) {
+            assertTrue(tabela.inserir(criarProduto()));
+        }
+
+        assertEquals(12, tabela.getTamanho());
+        assertEquals(16, tabela.getCapacidade());
+    }
+
+    @Test
+    void deveRedimensionarAoUltrapassarFatorDeCarga() {
+        Produto[] produtos = new Produto[13];
+
+        for (int i = 0; i < produtos.length; i++) {
+            produtos[i] = criarProduto();
+            assertTrue(tabela.inserir(produtos[i]));
+        }
+
+        assertEquals(13, tabela.getTamanho());
+        assertEquals(32, tabela.getCapacidade());
+    }
+
+    @Test
+    void devePreservarTodosOsProdutosAposRedimensionamento() {
+        Produto[] produtos = new Produto[13];
+
+        for (int i = 0; i < produtos.length; i++) {
+            produtos[i] = criarProduto();
+            tabela.inserir(produtos[i]);
+        }
+
+        for (Produto produto : produtos) {
+            assertSame(
+                    produto,
+                    tabela.buscar(produto.getId())
+            );
+        }
+
+        assertEquals(13, tabela.getTamanho());
+        assertEquals(32, tabela.getCapacidade());
+    }
 }

@@ -78,6 +78,50 @@ public class ProdutoHashTable {
     }
 
     /**
+     * Duplica a capacidade da Hash Table e redistribui
+     * todas as entradas nos novos buckets.
+     *
+     * As referências aos objetos Produto são preservadas.
+     */
+    private void redimensionar() {
+
+        // Guarda os buckets existentes antes da expansão.
+        ArrayList<Bucket> bucketsAntigos = buckets;
+
+        // Duplica a capacidade.
+        capacidade *= 2;
+
+        // Cria os novos buckets vazios.
+        inicializarBuckets();
+
+        // Percorre todos os buckets antigos.
+        for (Bucket bucketAntigo : bucketsAntigos) {
+
+            HashEntrada atual = bucketAntigo.getPrimeiraEntrada();
+
+            while (atual != null) {
+
+                // Calcula novamente o índice considerando
+                // a nova capacidade.
+                int novoIndice = calcularIndice(atual.getChave());
+
+                Bucket novoBucket = buckets.get(novoIndice);
+
+                // Cria uma nova entrada preservando o mesmo Produto.
+                HashEntrada novaEntrada = new HashEntrada(
+                        atual.getChave(),
+                        atual.getValor(),
+                        novoBucket.getPrimeiraEntrada()
+                );
+
+                novoBucket.setPrimeiraEntrada(novaEntrada);
+
+                atual = atual.getProximo();
+            }
+        }
+    }
+
+    /**
      * Insere um produto na Hash Table.
      *
      * Retorna false caso já exista um produto com o mesmo ID.
@@ -113,6 +157,11 @@ public class ProdutoHashTable {
 
         bucket.setPrimeiraEntrada(novaEntrada);
         tamanho++;
+
+        // Verifica se o fator de carga ultrapassou o limite.
+        if (tamanho > capacidade * fatorCarga.doubleValue()) {
+            redimensionar();
+        }
 
         return true;
     }
