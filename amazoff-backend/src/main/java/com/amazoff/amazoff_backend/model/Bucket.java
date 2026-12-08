@@ -1,38 +1,31 @@
 package com.amazoff.amazoff_backend.model;
 
+/*
+    1. Antes, Bucket armazenava id, Produto e HashEntrada, misturando
+a responsabilidade de posição da tabela com a de elemento da corrente.
+    2. Agora, ele apenas aponta para o início da corrente. Isso também elimina
+o NullPointerException do construtor padrão antigo.
+*/
+
+/**
+ * Representa uma posição da Hash Table.
+ *
+ * Cada Bucket aponta para o primeiro nó de uma corrente
+ * utilizada no tratamento de colisões por encadeamento separado.
+ */
 public class Bucket {
-    private String id;
-    private Produto produto;
-    private HashEntrada proximo;
+
+    private HashEntrada primeiraEntrada;
 
     public Bucket() {
-        this.id = produto.getId();
+        this.primeiraEntrada = null;
     }
 
-    public Bucket(Produto produto, HashEntrada proximo) {
-        this.id = produto.getId();
-        this.produto = produto;
-        this.proximo = proximo;
+    public HashEntrada getPrimeiraEntrada() {
+        return primeiraEntrada;
     }
 
-    public String getId() {
-        return id;
-    }
-
-    public Produto getProduto() {
-        return produto;
-    }
-
-    public void setProduto(Produto produto) {
-        this.produto = produto;
-        this.id = produto.getId();
-    }
-
-    public HashEntrada getProximo() {
-        return proximo;
-    }
-
-    public void setProximo(HashEntrada proximo) {
-        this.proximo = proximo;
+    public void setPrimeiraEntrada(HashEntrada primeiraEntrada) {
+        this.primeiraEntrada = primeiraEntrada;
     }
 }

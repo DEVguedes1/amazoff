@@ -1,6 +1,16 @@
 package com.amazoff.amazoff_backend.model;
 
+// O valor guarda uma referência ao objeto Produto, e não uma cópia dele.
+// Isso será importante para manter a Hash Table e a ABB sincronizadas.
+
+/**
+ * Representa um elemento armazenado na Hash Table.
+ *
+ * Cada entrada mantém a chave do produto, a referência
+ * ao próprio objeto Produto e o próximo nó da corrente.
+ */
 public class HashEntrada {
+
     private String chave;
     private Produto valor;
     private HashEntrada proximo;
