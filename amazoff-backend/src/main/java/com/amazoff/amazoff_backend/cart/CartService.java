@@ -1,8 +1,8 @@
 package com.amazoff.amazoff_backend.cart;
 
 import com.amazoff.amazoff_backend.model.Carrinho;
+import com.amazoff.amazoff_backend.model.Enum.Status;
 import com.amazoff.amazoff_backend.model.ItemCarrinho;
-import com.amazoff.amazoff_backend.model.Status;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 

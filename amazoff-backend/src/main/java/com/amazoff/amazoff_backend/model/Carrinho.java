@@ -1,5 +1,7 @@
 package com.amazoff.amazoff_backend.model;
 
+import com.amazoff.amazoff_backend.model.Enum.Status;
+import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
 import com.github.f4b6a3.uuid.UuidCreator;
 
 import java.time.Instant;
