@@ -1,5 +1,7 @@
 package com.amazoff.amazoff_backend.model;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -131,5 +133,44 @@ public class BuscaBinaria {
             }
         }
         throw new IllegalArgumentException("Código de produto deve ser um UUID v7 válido.");
+    }
+
+
+    /**
+     * Retorna todos os produtos em ordem crescente de ID.
+     *
+     * Utiliza o percurso em ordem (in-order):
+     * esquerda -> raiz -> direita.
+     */
+    public List<Produto> listarEmOrdem() {
+        List<Produto> produtos = new ArrayList<>();
+
+        percorrerEmOrdem(raiz, produtos);
+
+        return produtos;
+    }
+
+    /**
+     * Percorre recursivamente a ABB em ordem.
+     *
+     * A recursividade permite visitar todos os nós
+     * respeitando a ordenação da árvore.
+     */
+    private void percorrerEmOrdem(
+            NoArvore atual,
+            List<Produto> produtos
+    ) {
+        if (atual == null) {
+            return;
+        }
+
+        // 1. Visita a subárvore esquerda.
+        percorrerEmOrdem(atual.getEsquerda(), produtos);
+
+        // 2. Visita o nó atual.
+        produtos.add(atual.getProduto());
+
+        // 3. Visita a subárvore direita.
+        percorrerEmOrdem(atual.getDireita(), produtos);
     }
 }
