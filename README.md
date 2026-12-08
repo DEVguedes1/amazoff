@@ -24,7 +24,7 @@ docs/architecture/        visão arquitetural
 docs/structures/          ABB e tabela hash
 docs/database/            agregados e persistência poliglota
 docs/api/                 estado/contrato de API, se vier a ser definido
-docs/backlog/             planejamento local de trabalho
+prompts/                  registros históricos de prompts de IA
 ```
 
 A estrutura de diretórios existente foi preservada; a migração alterou o build do módulo Java dentro de `amazoff-backend/` sem reorganizar frontend ou documentação.
@@ -51,7 +51,7 @@ Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=3001 node ser
 - [Persistência poliglota](docs/database/README.md)
 - [Diagramas](docs/MODELAGEM_MERMAID.md)
 - [Contrato de API](docs/api/README.md)
-- [Backlog local](docs/backlog/README.md)
+- [Relatório de limpeza e reorganização](docs/RELATORIO_LIMPEZA_E_REORGANIZACAO.md)
 
 ## Banco de Dados II — Carrinho no Riak
 

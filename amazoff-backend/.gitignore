@@ -34,3 +34,6 @@ target/
 **/.gradle/
 build/
 **/build/
+
+# Compiled classes copied by IDEs (Gradle outputs are already ignored above).
+bin/
