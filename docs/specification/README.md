@@ -87,7 +87,7 @@ As regras abaixo distinguem requisito transcrito de recomendação/decisão de p
 | RN-03 | Recomenda-se manter `Produto.id` imutável após cadastro; registrar a recomendação como decisão técnica a confirmar. | TW-01–03, ED-01–05, BD-05 (decisão técnica) | Produto e referências | Edição de atributos do produto. | A recomendação é preservar o id para manter referências e índices. | Editar outros atributos preserva o id; a adoção da imutabilidade continua sujeita à confirmação da equipe. |
 | RN-04 | Média é soma das notas dividida pela contagem; lista vazia não possui média. | TW-09–11; BD-05 | Avaliação, Produto | Exibir agregação de avaliações. | Calcular a partir das notas; representar ausência sem nota/média fabricada. | Média confere com conjunto de avaliações; vazio mostra “sem avaliações”. Escala e arredondamento aguardam confirmação. |
 | RN-05 | Avaliação contém nota, comentário e data e pertence a um produto. | TW-09–10; BD-05 | Avaliação, Produto | Criar/listar avaliação. | Vincular pelo Produto.id e apresentar no detalhe daquele produto. | Avaliação de um produto não aparece associada a outro; validação da escala depende de decisão. |
-| RN-06 | Carrinho pertence a cliente, tem TTL de 48 horas e não precisa de durabilidade permanente. | BD-06 | Cliente, Carrinho | Abrir, alterar ou expirar carrinho. | Consultas respeitam expiração e o agregado pode ser removido ao vencer. A renovação do prazo é recomendação registrada na seção 7. | Carrinho fica acessível durante o TTL especificado e não após expiração. |
+| RN-06 | Carrinho pertence a cliente, tem TTL de 48 horas e não precisa de durabilidade permanente. | BD-06 | Cliente, Carrinho | Abrir, alterar ou expirar carrinho. | Duração lógica de 48 horas desde a criação; alterações não renovam o prazo no desenho atual. | Carrinho fica acessível durante o TTL especificado e não após expiração. |
 | RN-07 | Item registra produto, quantidade e valor do produto no carrinho. | BD-06 | Carrinho, ItemCarrinho, Produto | Adição/remoção/alteração de quantidade. | Quantidade e preço unitário ficam no item; subtotal é derivado. O preço é uma captura no momento da adição, recomendação a confirmar. | Ler carrinho devolve os itens/quantidades/preços gravados; validações seguem decisões registradas. |
 | RN-08 | Registrar visualizações, adições e remoções por produto; agregar a cada 24h entre todos os usuários. | BD-07–08 | EventoMetricaProduto, MetricaDiariaProduto, Produto, Carrinho | Ação correspondente ocorre ou janela de agregação é executada. | Contabilizar ações bem-sucedidas por tipo e produzir totais diários por produto. Contagem por ação, janela UTC e política de retenção são definidas na seção 7; decisões operacionais restantes estão em P-08. | Três tipos são consultáveis e agregação repetida não duplica eventos; janela e atraso ficam explicitados. |
 | RN-09 | Segurança de dados de acesso. | BD-04 | Cliente | Cadastro/atualização e exibição de credenciais. | Recomendação técnica: nunca guardar/exibir senha em texto simples; algoritmo e requisitos de segurança não foram especificados na transcrição. | Nenhum menu revela senha; armazenamento seguro requer decisão técnica antes de implementar. |
@@ -130,22 +130,22 @@ As cardinalidades representam zero ou muitos no lado dependente. Endereco perten
 | ProductHashTable | ED | `buckets: Bucket[]`; `capacity: Integer`; `size: Integer`; `loadFactor: Decimal` | Implementação própria; função hash determinística; crescimento e limite de carga são definidos em [ED-002](../structures/README.md#ed-002--dimensionamento-e-colisões). |
 | EstoqueManager | ED | referências a `BinarySearchTree` e `ProductHashTable`; `limiteEstoqueBaixo: Integer` | Coordena operações; nenhuma mudança parcial silenciosa entre índices. |
 
-#### Divergências conhecidas nos modelos Java
+#### Estado observado nos modelos Java
 
-Esta tarefa atualiza somente a modelagem documental. As classes existentes em `amazoff-backend/src/main/java/.../model/` ainda não representam integralmente os limites e nomes acima. Antes da implementação BD, alinhar conforme a tabela; não armazenar objetos completos de agregados relacionados sem decisão explícita.
+Os modelos atuais são POJOs; não comprovam mapeamento ou persistência nos bancos. A tabela registra o estado verificado e o trabalho ainda necessário para a camada de persistência.
 
-| Modelo Java atual | Divergência frente ao contrato conceitual | Correção a considerar em tarefa de implementação |
+| Modelo Java atual | Estado observado | Trabalho de persistência ainda necessário |
 |---|---|---|
-| `Cliente` | Usa `accessData` em inglês e não contém a lista de endereços do agregado. | Renomear para `dadosAcesso` e representar `enderecos` dentro do agregado; não duplicar email/senha/endereço no mapa. |
-| `Endereco` | Mantém referência a objeto `Cliente`, embora seja estrutura interna de Cliente; não tem `padrao` nem `instrucaoEntrega` com nome padronizado. | Remover referência circular ao Cliente; incluir indicador de padrão e usar `instrucaoEntrega`. |
-| `Produto` | `quantidadeVendida` é `int`, contém `ArrayList<Review>` e não define mutabilidade do `id`. | Usar contador longo conforme contrato BD; separar avaliações por referência `produtoId` conforme política de persistência; impedir alteração do ID. |
-| `Carrinho` | Mantém objeto `Cliente`; representação não declara se carrinho guarda `clienteId`. | Referenciar Cliente por ID; manter itens como estruturas internas e controlar TTL/versão no agregado. |
-| `itemCarrinho` | Nome de classe começa com minúscula; mantém objeto `Produto` e atributo `VisaoGeralProduto`. | Padronizar `ItemCarrinho`, usar `produtoId` e `nomeProdutoCapturado`; validar quantidade positiva e preço capturado. |
-| `Review` | Nome em inglês e referência por objeto `Produto`; relação/ciclo de vida não definido no código. | Padronizar `Avaliacao`, referenciar Produto por `produtoId` e aplicar política aprovada de escala e ciclo de vida. |
-| `EventoMetricaProduto` | Armazena objeto `Produto`; `quantidade` não distingue unidades da contagem de ações; `inicioJanela` não define idempotência. | Usar `produtoId`, `operacaoId`, `ocorridoEm`, `tipo` e `quantidadeUnidades` separado. |
-| `MetricaDiariaProduto` | Guarda objeto `Produto`; usa `dataUTC`, `vizualizacoes`, `AddCarrinhos`, `removeCarrinhos`; não explicita chave composta lógica. | Usar `produtoId`, `diaUtc`, `visualizacoes`, `adicoesCarrinho`, `remocoesCarrinho`; chave lógica produto + dia. |
+| `Cliente` | Contém email, `senhaHash`, `dadosAcesso`, datas e lista de `Endereco`; o ID é gerado, mas também possui setter. | Mapear o documento MongoDB; decidir imutabilidade do ID, unicidade de email e validar credenciais. |
+| `Endereco` | Já contém os campos conceituais, inclusive `padrao` e `instrucaoEntrega`, sem referência circular a Cliente. | Persistir como subdocumento de Cliente; definir validações dos campos. |
+| `Produto` | Possui `quantidadeVendida: long`, categoria textual e não embute avaliações; não tem setter público para ID. Estoque/preço não têm validação completa. | Mapear MongoDB, confirmar se `categoria` será texto ou `categoriaId`, definir índices e regras de validação. |
+| `Carrinho` | Guarda `clienteId`, itens, estado, datas e versão; não guarda objeto Cliente. | O agregado é usado pelo adaptador Riak existente; validar concorrência distribuída além do lock local. |
+| `ItemCarrinho` | Já referencia `produtoId` e guarda quantidade, preço, nome capturado e seleção. | Não requer cópia de Produto; validar serialização e operação do agregado no Riak. |
+| `Review` | Usa nome em inglês, possui `produtoId`, nota, comentário e data; não valida escala da nota. | Persistir separadamente em MongoDB; definir política de edição/exclusão e validação. |
+| `EventoMetricaProduto` | Possui ID, `operacaoId`, `produtoId`, tipo, instante e `quantidadeUnidades`. | Criar tabela/repositório Cassandra; definir retenção e garantir chave estável nos retries. |
+| `MetricaDiariaProduto` | Possui `produtoId`, `diaUtc`, contadores e instante da agregação. | Criar tabela/repositório Cassandra separado e fluxo idempotente para atualizar a projeção. |
 
-Essas são divergências documentadas, não alterações de código desta tarefa. O formato e a geração da chave em ED estão documentados no contrato ED-001.
+O formato e a geração da chave em ED estão documentados no contrato ED-001. A especificação de persistência atualizada está em [`docs/database/ARQUITETURA_PERSISTENCIA.md`](../database/ARQUITETURA_PERSISTENCIA.md).
 
 ### 6.1 Operações e assinaturas conceituais — Tecnologias Web
 
@@ -195,9 +195,9 @@ Menus mínimos recomendados: clientes (cadastrar, atualizar, consultar); produto
 | Consultar detalhe | Produto e EventoMetricaProduto | Produto pelo ID, avaliações associadas e notas para calcular média | Registra um evento de visualização por ação explícita de abrir detalhes | ID do Produto; ID único da operação | A leitura do produto pode ter sucesso mesmo se o registro métrico falhar; registrar a falha para repetição ou sinalização, sem contar silenciosamente. Política final depende da aprovação da tolerância a falha métrica. |
 | Adicionar/consultar avaliações | Avaliacao e Produto | Produto por ID; avaliações do produto | Cria Avaliacao vinculada ao ID; consulta não altera dados | ID do Produto; ID próprio da Avaliacao | Avaliação exige produto existente; impedir associação a outro produto. Durabilidade permanente é recomendada. Validação de nota, edição e exclusão aguardam decisão (P-04). |
 | Criar/consultar carrinho | Carrinho | Cliente; carrinho ativo e prazo de expiração | Cria Carrinho vazio quando não há ativo; consulta não altera conteúdo | ID do Cliente no Carrinho | Um ativo por cliente é recomendação a confirmar. Carrinho é efêmero e não exige durabilidade permanente, mas precisa ser recuperável durante as 48h. Indisponibilidade não deve ser confundida com ausência. |
-| Adicionar item | Carrinho e EventoMetricaProduto | Carrinho ativo; Produto e preço atual; item existente | Cria/incrementa ItemCarrinho, atualiza Carrinho e registra evento ADICAO | ID do Cliente, Produto e operação; ItemCarrinho interno | Quantidade positiva; preço capturado na adição. Carrinho e evento devem aceitar chave de operação para repetição segura. Recomenda-se renovar expiração para 48h após alteração bem-sucedida. Falha entre salvar carrinho e evento exige repetição idempotente/reconciliação; estoque não é reservado. |
-| Remover item | Carrinho e EventoMetricaProduto | Carrinho ativo e item | Remove ItemCarrinho e registra evento REMOCAO | ID do Produto e operação | Evento conta uma ação bem-sucedida, independente das unidades removidas. Recomenda-se renovar expiração após sucesso. Falha parcial requer repetição idempotente; não altera estoque. |
-| Alterar quantidade | Carrinho | Carrinho e item atuais | Atualiza quantidade positiva; quantidade zero deve usar remoção explícita | ID do Produto no ItemCarrinho | Recomenda-se renovar expiração após sucesso. Não registra ADICAO/REMOCAO nesta operação; atualização concorrente requer controle de versão ou serialização por carrinho. Preço capturado não muda. |
+| Adicionar item | Carrinho e EventoMetricaProduto | Carrinho ativo; Produto e preço atual; item existente | Cria/incrementa ItemCarrinho, atualiza Carrinho e registra evento ADICAO | ID do Cliente, Produto e operação; ItemCarrinho interno | Quantidade positiva; preço capturado na adição. Carrinho e evento devem aceitar chave de operação para repetição segura. A edição não renova a expiração de 48h desde a criação. Falha entre salvar carrinho e evento exige repetição idempotente/reconciliação; estoque não é reservado. |
+| Remover item | Carrinho e EventoMetricaProduto | Carrinho ativo e item | Remove ItemCarrinho e registra evento REMOCAO | ID do Produto e operação | Evento conta uma ação bem-sucedida, independente das unidades removidas. A edição não renova a expiração de 48h desde a criação. Falha parcial requer repetição idempotente; não altera estoque. |
+| Alterar quantidade | Carrinho | Carrinho e item atuais | Atualiza quantidade positiva; quantidade zero deve usar remoção explícita | ID do Produto no ItemCarrinho | A edição não renova a expiração de 48h desde a criação. Não registra ADICAO/REMOCAO nesta operação; atualização concorrente requer controle de versão ou serialização por carrinho. Preço capturado não muda. |
 | Expirar carrinho | Carrinho | Carrinhos com `expiraEm <= agora` | Marca expirado ou remove, conforme banco e política de retenção | ID do Carrinho | Após o prazo, não é retornado como ativo nem pode ser alterado. Expiração não conta como evento REMOCAO. Dados efêmeros podem ser eliminados; falha de limpeza não pode permitir operação em carrinho expirado. |
 | Registrar evento individual | EventoMetricaProduto | Produto existente/identidade válida; ID da operação | Acrescenta evento imutável | ID do Produto e operação | `operacaoId` único torna repetição idempotente. Evento durável até retenção definida; produto inválido ou armazenamento indisponível gera erro. |
 | Agregar janela diária | MetricaDiariaProduto | Eventos ainda não consolidados da janela UTC e projeção atual | Contadores por Produto e `diaUtc`; marca/progresso de processamento | ID do Produto, evento e dia UTC | Aplicação repetida não incrementa evento já contabilizado. Eventos atrasados são aplicados ao dia UTC de `ocorridoEm`; janela fechada pode ser reaberta/reprocessada de forma idempotente. Falha deve permitir retomar sem perda nem duplicação. |
@@ -205,17 +205,20 @@ Menus mínimos recomendados: clientes (cadastrar, atualizar, consultar); produto
 
 Os nomes de classes e operações são contratos conceituais em português. A camada de acesso a dados ainda deve ser decidida e implementada em tarefa própria; a matriz não escolhe banco. Dados de Cliente e Produto requerem durabilidade permanente. Carrinhos são efêmeros segundo o requisito. A duração de retenção dos eventos individuais continua dependente de aprovação; recomendação: manter eventos por pelo menos 30 dias para reprocessamento e depois removê-los, respeitando a capacidade e os critérios da equipe.
 
-## 7. Agregados e persistência poliglota — proposta técnica
+## 7. Agregados e persistência poliglota
 
-A disciplina exige ao menos dois bancos simultâneos dentre Riak, MongoDB e Cassandra. A distribuição abaixo continua sendo **proposta para revisão**, não decisão aprovada. Nenhum banco ou parâmetro de cluster é escolhido por esta modelagem.
+A distribuição dos bancos abaixo foi definida como decisão técnica do projeto, posterior à modelagem inicial desta especificação. A decisão fixa responsabilidades e agregados; não afirma que as integrações estejam implementadas nem fecha configuração física de cluster. O desenho detalhado e as pendências operacionais estão em [`docs/database/ARQUITETURA_PERSISTENCIA.md`](../database/ARQUITETURA_PERSISTENCIA.md).
 
-| Agregado | Associações e consultas | Escritas | Distribuição sugerida, ainda não aprovada |
+| Agregado | Associações e consultas | Escritas | Banco definido |
 |---|---|---|---|
-| Cliente | Contém endereços; busca por id e, se aprovada unicidade/índice, email | Cadastro, atualização de acesso e endereços | MongoDB poderia agrupar Cliente e Endereco em documento. |
-| Produto | Busca por id, categoria, disponibilidade e avaliações | Cadastro e atualização | MongoDB poderia armazenar Produto e Avaliacao incorporada ou em coleção relacionada; volume e consultas determinam escolha. |
-| Carrinho | Busca por cliente e estado ativo; contém itens que referenciam produtos | Criação, adição, remoção, quantidade e expiração | Riak poderia armazenar o agregado por chave de carrinho e TTL. Chave e política de conflitos precisam de desenho. |
-| EventoMetricaProduto | Busca por produto, período e operação idempotente | Acréscimo imutável de visualização, adição ou remoção | Cassandra poderia particionar por produto e `diaUtc`, ordenando por instante e operação. |
-| MetricaDiariaProduto | Busca por produto e `diaUtc` | Projeção idempotente dos eventos individuais | Cassandra poderia manter tabela de consulta por produto e dia; particionamento e materialização dependem de volume e aprovação. |
+| Cliente | Contém endereços; busca por id e, se aprovada unicidade/índice, email | Cadastro, atualização de acesso e endereços | MongoDB; Cliente e Endereço no mesmo agregado documental. |
+| Produto | Busca por id, categoria, disponibilidade e avaliações | Cadastro e atualização | MongoDB; documento de Produto. |
+| Avaliacao | Busca por `produtoId`, nota e data | Criação de avaliações | MongoDB; coleção separada referenciando Produto por ID. |
+| Carrinho | Busca por cliente e estado ativo; contém itens que referenciam produtos | Criação, adição, remoção, quantidade e expiração | Riak; chave `clienteId`, validade lógica de 48h. |
+| EventoMetricaProduto | Busca por produto, período e operação idempotente | Acréscimo imutável de visualização, adição ou remoção | Cassandra; tabela de eventos individuais. |
+| MetricaDiariaProduto | Busca por produto e `diaUtc` | Projeção idempotente dos eventos individuais | Cassandra; tabela separada com métricas por produto/dia. |
+
+O relatório de arquitetura define documentos e tabelas propostos para implementação. Shard key, índices finais, parâmetros de cluster e capacidade continuam pendentes de validação; não alteram a distribuição de responsabilidades acima.
 
 ### 7.1 Eventos de domínio e limites de contagem
 
@@ -232,7 +235,7 @@ A disciplina exige ao menos dois bancos simultâneos dentre Riak, MongoDB e Cass
 ### 7.2 Consistência, ciclo de vida e durabilidade
 
 - Cliente, Produto e Avaliacao têm durabilidade permanente. Endereco segue o ciclo de vida do Cliente e só é alterado dentro desse agregado. Avaliacao referencia Produto por id; produto ausente impede sua criação. Se Produto for removido, recomenda-se manter avaliação histórica ou exigir remoção explícita coordenada; a política de exclusão depende de aprovação.
-- Carrinho é efêmero, disponível por 48 horas desde a criação. **Recomendação:** renovar `expiraEm` para 48 horas após cada alteração bem-sucedida do Carrinho; consultas não renovam. Ao expirar, marcar expirado ou remover conforme capacidade do banco, sem permitir leitura como ativo e sem gerar evento REMOCAO. A escolha entre marcar e apagar aguarda decisão técnica do banco.
+- Carrinho é efêmero, disponível por 48 horas desde a criação; alterações não renovam `expiraEm`. Ao expirar, marcar expirado ou remover conforme capacidade do banco, sem permitir leitura como ativo e sem gerar evento REMOCAO. A escolha entre marcar e apagar aguarda decisão técnica do banco.
 - Alterações no mesmo Carrinho devem ser serializadas ou protegidas por versão/controle condicional. Conflito não pode sobrescrever silenciosamente alterações concorrentes; quem chama pode reler e reaplicar a operação com o mesmo `operacaoId`.
 - ItemCarrinho armazena `produtoId`, nunca cópia integral de Produto. **Recomendação:** ao adicionar, validar que Produto existe e está ativo; capturar `precoUnitario` vigente. Depois, a captura não é recalculada. Se Produto for removido/inativado, preservar o item já existente até ação explícita do usuário, mas impedir novas adições; equipe deve confirmar essa política antes da implementação.
 - Registro de evento e alteração de Carrinho não têm transação distribuída presumida. **Recomendação:** usar o mesmo `operacaoId` em ambos e mecanismo de repetição/reconciliação para fechar falha parcial. Até haver esse mecanismo, a operação deve sinalizar falha métrica e não alegar que os dois efeitos foram confirmados.
@@ -303,7 +306,7 @@ Os critérios por requisito estão nas seções 3.1–3.3. A matriz abaixo rastr
 
 ## 9. Build Java
 
-O módulo Java existente em `amazoff-backend/` usa Gradle Groovy DSL e toolchain Java 21. `settings.gradle` define o nome do projeto e `build.gradle` preserva o plugin Spring Boot 4.2.0 e as dependências anteriormente declaradas: Actuator, MongoDB, Validation, WebMVC, DevTools (configuração de desenvolvimento) e starters de teste. O Wrapper é fixado em Gradle 9.9.2, compatível com o intervalo documentado pelo Spring Boot 4.2 (Gradle 8.14+ ou 9.x). O uso de Gradle não implica que Web exija backend; a aplicação Web permanece JavaScript em memória. A configuração build tampouco conclui a persistência BD: atualmente só há dependência MongoDB, e a integração simultânea de pelo menos dois bancos ainda depende da decisão/configuração de Riak e/ou Cassandra.
+O módulo Java existente em `amazoff-backend/` usa Gradle Groovy DSL e toolchain Java 21. `settings.gradle` define o nome do projeto e `build.gradle` preserva o plugin Spring Boot 4.2.0 e as dependências anteriormente declaradas: Actuator, MongoDB, Validation, WebMVC, DevTools (configuração de desenvolvimento) e starters de teste. O Wrapper é fixado em Gradle 9.9.2, compatível com o intervalo documentado pelo Spring Boot 4.2 (Gradle 8.14+ ou 9.x). O uso de Gradle não implica que Web exija backend; a aplicação Web permanece JavaScript em memória. A configuração build tampouco conclui a persistência BD: MongoDB é a única dependência de banco declarada; as integrações Riak e Cassandra e os repositórios MongoDB ainda precisam ser concluídos.
 
 ## 10. Arquitetura e comunicação
 
@@ -320,13 +323,13 @@ flowchart LR
   subgraph BD[Entrega Banco de Dados II]
     CLI[Terminal e menus] --> CASOS[Operações conceituais]
     CASOS --> REPO[Contratos DAO / Repository]
-    REPO -. proposta .-> MDB[(MongoDB: Cliente/Produto)]
-    REPO -. proposta .-> RIAK[(Riak: Carrinho)]
-    REPO -. proposta .-> CAS[(Cassandra: métricas)]
+    REPO --> MDB[(MongoDB: Cliente/Produto/Avaliação)]
+    REPO --> RIAK[(Riak: Carrinho)]
+    REPO --> CAS[(Cassandra: Eventos e Métricas separados)]
   end
 ```
 
-Os módulos são entregas acadêmicas distintas. A figura de bancos é proposta; a equipe pode selecionar dois ou três bancos permitidos e atualizar relatório. Não há API HTTP exigida nas transcrições fornecidas para TW ou BD. A estrutura atual do repositório (`frontend/`, `amazoff-backend/`, `docs/`) não define módulos Gradle nem localização final BD; atualizar após decisão da equipe, sem mover/renomear nesta especificação.
+Os módulos são entregas acadêmicas distintas. A distribuição de bancos é uma decisão técnica do projeto; a implementação permanece parcial. Não há API HTTP exigida nas transcrições fornecidas para TW ou BD. A estrutura atual do repositório (`frontend/`, `amazoff-backend/`, `docs/`) não define módulos Gradle nem localização final BD.
 
 ## 11. Pendências e decisões
 
@@ -336,18 +339,18 @@ Os módulos são entregas acadêmicas distintas. A figura de bancos é proposta;
 | P-02 | Validar como mapear identificadores externos caso exista integração entre disciplinas. O [contrato da chave em ED](../structures/README.md#ed-001--contrato-da-chave-do-produto) já define formato, geração, normalização e imutabilidade. | Preservar a chave do produto nas referências externas. | Equipe/professor ED |
 | P-03 | Definir limiar e semântica de “estoque baixo” e política de atualização (saldo absoluto/delta). | ED-03/06 e interpretação de estoque. | Professor ED/equipe |
 | P-04 | Definir escala, validação, arredondamento e política de edição/duplicidade de avaliações. | Regras de avaliação para TW/BD. | Professor Web/equipe |
-| P-05 | Aprovar ou alterar a recomendação de renovar TTL de 48h após alteração bem-sucedida; confirmar se carrinhos expirados serão marcados ou removidos. | Determina expiração, concorrência e retenção física. | Professor BD/equipe |
+| P-05 | Confirmar a política física após expiração (marcar ou remover o carrinho) e validar a duração lógica fixa de 48h desde a criação. | Determina limpeza física e comportamento de concorrência; a duração lógica do projeto está definida em 48h e não é renovada por edição no desenho atual. | Professor BD/equipe |
 | P-06 | Confirmar unicidade de email, campos adicionais em `dadosAcesso`, política de credenciais e se Endereco usa os campos obrigatórios recomendados. | Modelo Cliente, segurança e validações. | Professor BD/equipe |
 | P-07 | Confirmar se `quantidadeVendida` será atualizado por alguma operação de venda/checkout futura; a modelagem atual não infere venda nem altera esse campo por operações de carrinho. | Evita misturar interesse/carrinho com unidades vendidas. | Professor BD/equipe |
 | P-08 | Definir atraso máximo da agregação e aprovar retenção recomendada de eventos por pelo menos 30 dias; conferir se a transcrição oficial exige métricas adicionais. | Operação e custo de reprocessamento da projeção diária. | Professor BD/equipe |
-| P-09 | Aprovar bancos (recomendação MongoDB+Riak+Cassandra), versões, cluster local, IP/portas, RF/quóruns e configuração. | Critério de pelo menos dois bancos e relatório técnico. | Equipe/professor BD |
-| P-10 | Definir shard key MongoDB, índices, esquema/coleções e política read/write concern. | Milhões de produtos e buscas categoria. | Equipe/professor BD |
-| P-11 | Definir Cassandra keyspace, partição/bucketing, clustering, RF, consistency level e método de materialização. | Consulta temporal e agregação. | Equipe/professor BD |
-| P-12 | Definir parâmetros Riak N/R/W/DW, TTL, siblings/Vector Clock e política de merge/conflito. | Escritas concorrentes no carrinho. | Equipe/professor BD |
+| P-09 | Definir versões e ambientes locais dos bancos, IP/portas, RF/quóruns e configuração de cluster. | A arquitetura selecionou MongoDB, Riak e Cassandra; ambiente e parâmetros operacionais ainda precisam de configuração e validação. | Equipe/professor BD |
+| P-10 | Validar shard key (se aplicável), índices e política read/write concern MongoDB contra volume e consultas finais. | Busca de catálogo e disponibilidade. | Equipe/professor BD |
+| P-11 | Validar keyspace, partição/bucketing, clustering, RF, consistency level, limites de partição e método de materialização Cassandra. | Consultas temporais, volume e agregação. | Equipe/professor BD |
+| P-12 | Definir parâmetros Riak N/R/W/DW para além do Compose local e política de siblings/Vector Clock/conflito em múltiplas instâncias. | Concorrência distribuída no carrinho; duração lógica de 48h está definida. | Equipe/professor BD |
 | P-13 | Confirmar linguagem/forma de integração para ED e se entregas compartilham artefatos. | Transcrição ED não fixa linguagem. | Professor ED/equipe |
 | P-14 | Integrar os menus de terminal exigidos à aplicação Java Gradle existente, preservando a estrutura e configuração adotadas. | O scaffold ainda não contém handlers e casos de uso de terminal. | Equipe |
 | P-15 | Definir limites de pesquisa, paginação/ordenação Web, campos obrigatórios e validações de produto. | Critérios de aceite detalhados. | Professor Web/equipe |
 
 ## 12. Estado de conclusão documental
 
-A modelagem BD-010 descreve os agregados, campos, relações, operações, eventos, contadores, ciclo de vida, consistência e falhas. Recomendações ainda sem aprovação estão separadas das regras transcritas. O documento orienta o desenho e implementação seguintes, mas não substitui a aprovação de pendências nem a definição de persistência, bancos, parâmetros e requisitos oficiais ainda a conferir (P-01–P-15). Não foram inferidos requisitos de anexos que não estão no repositório.
+A modelagem BD-010 descreve agregados, campos, relações, operações, eventos, contadores, ciclo de vida, consistência e falhas. A distribuição MongoDB/Riak/Cassandra está definida; detalhes físicos e regras de domínio ainda abertos aparecem nas pendências. A especificação técnica atualizada está em [`docs/database/ARQUITETURA_PERSISTENCIA.md`](../database/ARQUITETURA_PERSISTENCIA.md). A documentação não substitui implementação, validação com os professores ou confirmação de requisitos oficiais ainda pendentes (P-01–P-15). Não foram inferidos requisitos de anexos ausentes do repositório.
