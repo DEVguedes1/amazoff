@@ -15,7 +15,32 @@ Decisões fixadas para o projeto:
 - ABB e tabela Hash permanecem implementações manuais e indexam os Produtos persistidos.
 - Menu de terminal e futura API Web chamam os mesmos serviços de aplicação.
 
-Os detalhes de índice, concorrência, particionamento, retenção e implantação que não foram decididos pela equipe estão identificados como propostas técnicas ou pendências. Não alterar essas regras por causa deste documento.
+Os detalhes de índice, concorrência, particionamento e implantação ainda sujeitos a validação estão identificados como pendências. As configurações-alvo de desenvolvimento local são registradas abaixo; não representam requisitos de produção.
+
+## Identidade e categoria do Produto
+
+`Produto.id` é o único código do Produto em ED e BD. Gerar uma vez como UUID v7 e persistir no MongoDB como `_id` BSON do tipo String, usando exatamente a representação canônica de ED-001: texto `8-4-4-4-12`, versão 7, variante RFC (`8`, `9`, `a` ou `b`), sem espaços ASCII nas extremidades e letras hexadecimais minúsculas. A ABB, a Hash, MongoDB e todas as referências `produtoId` devem usar esse mesmo valor; não criar campo de código, ObjectId alternativo ou mapeamento concorrente.
+
+Na classe Java existente, `Produto.categoria` é `String`. Essa é a representação canônica do modelo nesta consolidação: persistir como campo BSON string `categoria` na coleção `produtos`. Não introduzir `categoriaId` nem coleção de categorias. Regras de normalização de caixa, acentos e espaços não estão definidas aqui.
+
+## Configuração-alvo de desenvolvimento local
+
+| Serviço | Porta |
+|---|---:|
+| MongoDB | 27017 |
+| Riak Protocol Buffers | 8087 |
+| Riak HTTP | 8098 |
+| Cassandra CQL | 9042 |
+
+MongoDB usa o banco `amazoff`, com coleções `clientes`, `produtos` e `avaliacoes`. Produto usa UUID v7 textual canônico como `_id`. Índices planejados: categoria em Produtos e `produtoId` em Avaliações; índice único em email de Clientes somente se a regra de unicidade for aprovada. Produtos devem ter controle de versão para evitar sobrescrita concorrente. A instância local é standalone.
+
+Riak usa o bucket lógico `carrinhos`, um nó local e sem replicação entre nós no ambiente acadêmico. Cassandra usa keyspace `amazoff`, `SimpleStrategy` com fator de replicação 1 e consistência `ONE` para leitura e escrita; eventos individuais e métricas diárias ficam em tabelas separadas. O particionamento dos eventos por produto e dia UTC é o desenho a validar na prática. Estas configurações atendem desenvolvimento e demonstração acadêmica, não produção.
+
+### Compose disponível e conferência
+
+O repositório contém `compose.riak.yml`, não `docker-compose.yml`. Ele define somente o serviço `riak`, com imagem `kefirgames/riak:2.9.2`, `platform: linux/amd64`, hostname `riak`, `RIAK_STORAGE_BACKEND=bitcask` e `RIAK_RING_SIZE=16`. A tag está fixada no arquivo; não foi verificada a disponibilidade/compatibilidade prática da imagem. Publica HTTP em `127.0.0.1:8098:8098`; não publica a porta Protocol Buffers 8087. Monta volume nomeado `riak-data` em `/var/lib/riak` e monta `docker/riak/cart.conf.sh` como somente leitura em `/etc/riak/prestart.d/zz-amazoff-cart.sh`. O script configura defaults `n_val/r/w/dw=1`, `allow_mult=false`, `last_write_wins=false` e `bitcask.expiry=2d`. Não há healthcheck declarado no Compose.
+
+MongoDB e Cassandra não estão configurados neste Compose nem em outro arquivo equivalente encontrado. Portanto, as portas e parâmetros desses serviços são alvos documentados, ainda sem serviço Compose a conferir. A porta Riak 8087 também não está publicada no arquivo existente. A configuração Riak foi preservada; validar conectividade PBC, retomada após reinício, comportamento da imagem/tag e persistência do volume em execução real permanece pendente. A expiração física Bitcask é manutenção e não altera a validade lógica descrita adiante.
 
 ## 2. Estado atual verificado
 
@@ -71,9 +96,9 @@ O fluxo do menu e o da API devem passar pelos mesmos serviços. Controladores e 
 - Armazenar referências cruzadas como strings de ID; evitar copiar documentos de agregados relacionados.
 - `Endereco` é embutido em Cliente; endereço é atualizado através do documento Cliente.
 - Todos os documentos são duráveis. Remoção em uma coleção não deve apagar silenciosamente documentos de outro agregado.
-- `createdAt`/`updatedAt` e `version` podem ser usados para auditoria/conflito se aprovados; não existem ainda nos contratos de repositório.
+- Os documentos de Produto terão controle de versão para concorrência otimista; detalhes de mapeamento ainda não existem nos contratos de repositório. Campos de auditoria adicionais dependem de aprovação.
 
-Os exemplos são a forma lógica do documento, não classes já mapeadas. Os nomes de campos refletem o contrato do domínio; a compatibilidade com os POJOs atuais ainda requer alinhamento.
+Os exemplos são a forma lógica do documento, não classes já mapeadas. O ID de Produto e cada referência a ele devem usar a mesma string UUID v7 canônica descrita acima.
 
 ### 4.2 `clientes`
 
@@ -81,7 +106,7 @@ Documento lógico:
 
 ```json
 {
-  "_id": "uuid-v7",
+  "_id": "018f0000-0000-7000-8000-00000000000a",
   "email": "cliente@example.invalid",
   "senhaHash": "hash-da-credencial",
   "dadosAcesso": {},
@@ -89,7 +114,7 @@ Documento lógico:
   "atualizadoEm": "Instant",
   "enderecos": [
     {
-      "id": "uuid-v7",
+      "id": "018f0000-0000-7000-8000-00000000000b",
       "destinatario": "Nome",
       "rua": "Rua",
       "numero": "10",
@@ -127,11 +152,11 @@ Documento lógico:
 
 ```json
 {
-  "_id": "uuid-v7",
+  "_id": "018f0000-0000-7000-8000-00000000000a",
   "nome": "Produto",
   "descricao": "Descrição",
   "preco": "Decimal128",
-  "categoria": "categoria",
+  "categoria": "informatica",
   "marca": "marca",
   "imagem": "referência",
   "estoque": 0,
@@ -140,13 +165,16 @@ Documento lógico:
 }
 ```
 
-Preço deve ser armazenado como decimal exato (`Decimal128` no MongoDB), não ponto flutuante binário. `_id` é imutável depois da criação. A classe atual chama o campo `categoria`; a especificação conceitual anterior também usa `categoriaId`. A forma final do identificador de categoria depende de confirmar se categoria é texto livre ou referência controlada.
+Preço deve ser armazenado como decimal exato (`Decimal128` no MongoDB), não ponto flutuante binário. `_id` é imutável depois da criação. `categoria` é BSON string, correspondente a `Produto.categoria`; não existe `categoriaId` nesta representação.
 
 Índices:
 
 - `_id`: índice único implícito.
-- `{ categoria: 1, estoque: 1, _id: 1 }`: proposta para filtrar categoria e disponibilidade e produzir ordem estável por ID.
+- Índice de `categoria` em Produtos.
+- Índice de `produtoId` em Avaliações.
+- Índice único de `email` em Clientes somente se a regra de unicidade for aprovada.
 - Índice adicional para nome ou marca só se uma consulta aprovada exigir busca por esses campos.
+- Controle de versão de Produto para evitar sobrescrita concorrente.
 
 Consultas importantes:
 
@@ -172,8 +200,8 @@ Documento lógico:
 
 ```json
 {
-  "_id": "uuid-v7",
-  "produtoId": "uuid-v7",
+  "_id": "018f0000-0000-7000-8000-00000000000c",
+  "produtoId": "018f0000-0000-7000-8000-00000000000a",
   "nota": "Decimal",
   "comentario": "Texto",
   "criadoEm": "Instant"
@@ -197,31 +225,33 @@ Operações:
 
 ### 4.5 Persistência e consistência MongoDB
 
-MongoDB é a fonte durável de Produtos. O serviço de Produto valida e persiste antes de publicar a alteração nas estruturas em memória. A escrita no banco e a atualização das duas estruturas não são uma transação atômica distribuída.
+MongoDB é a fonte persistente dos Produtos. ABB e Hash são índices auxiliares em memória, não fontes de verdade nem substitutos de persistência. Na inicialização, o serviço carrega os Produtos do MongoDB e insere cada objeto nas duas estruturas manuais antes de liberar operações que dependem do índice.
 
-Contrato inicial:
+Contrato de consistência para cadastro, atualização e remoção:
 
-1. Criar/atualizar/remover no repositório MongoDB.
-2. Após confirmação do banco, aplicar a mesma mudança pelo único `EstoqueManager` e suas estruturas manuais.
-3. Se a atualização em memória falhar após commit MongoDB, não retornar sucesso como se os índices estivessem atualizados: reconstruir os índices a partir do MongoDB ou deixar o serviço indisponível para operações de estoque até a reconstrução.
-4. No startup, carregar Produtos persistidos e reconstruir ABB/Hash antes de aceitar operações que dependam dos índices. Falha de leitura ou construção deve impedir declarar o índice pronto.
-5. Não criar cópias alternativas `TreeMap`/`HashMap`. As estruturas existentes são os índices em memória; MongoDB permanece a fonte durável.
+1. Cadastro: persistir no MongoDB; após confirmação, inserir o mesmo objeto em ABB e Hash pelo único `EstoqueManager`.
+2. Atualização: preparar o novo estado sem mutar o objeto já indexado, persistir no MongoDB com o mesmo ID e, após confirmação, aplicar o estado ao objeto compartilhado por ABB e Hash; atualização de estoque também deve passar pelo serviço/manager, não por acesso isolado a uma estrutura.
+3. Remoção: confirmar remoção no MongoDB e então remover o ID da ABB e Hash. Se a escrita MongoDB falhar, preservar os índices locais.
+4. Se a persistência MongoDB falhar, não alterar os índices. Após qualquer commit MongoDB seguido de falha parcial nos índices, não declarar sucesso consistente: suspender operações que dependem dos índices e reconstruir ABB e Hash a partir do estado persistido; só reabrir o serviço após conferir identidade e quantidade nas duas estruturas.
+5. No startup, qualquer falha de leitura, UUID inválido, duplicata ou inserção em apenas uma estrutura deve impedir declarar os índices prontos.
+6. Não criar cópias alternativas `TreeMap`/`HashMap` para substituir as estruturas manuais. Collections auxiliares não substituem ABB/Hash como índices de Produto.
 
-Controle de escrita concorrente e recuperação após falha do processo ainda requerem decisão de implementação (por exemplo, versão otimista ou serialização por ID). Não presumir que o lock local atual do carrinho resolve concorrência de Produtos.
+As três representações — documento MongoDB, ABB e Hash — devem refletir o mesmo conjunto lógico de Produtos. A escrita MongoDB e as mudanças de memória não formam transação atômica; inicialização/reconstrução é a recuperação definida para falha do processo. O mecanismo de concorrência e a resposta a escritas externas ao serviço ainda precisam de definição. Não presumir que o lock local atual do carrinho resolva concorrência de Produtos.
 
 ## 5. Riak: Carrinho
 
 ### 5.1 Organização e chave
 
-- Bucket: `amazoff_carrinhos`.
+- Bucket lógico: `carrinhos`.
+- A implementação atual configura/usa o nome concreto `amazoff_carrinhos`; essa diferença em relação ao nome lógico precisa ser alinhada ou explicitamente mapeada durante a implementação, sem alterar a configuração existente nesta revisão documental.
 - Uma chave por cliente: `clienteId`.
 - O valor é o agregado Carrinho com ID próprio, cliente, versão, datas, status e lista de itens.
-- Cada item guarda `produtoId`, quantidade, preço unitário capturado, nome capturado e seleção; não armazena Produto inteiro.
-- O desenho atual permite um carrinho corrente por chave de cliente. Histórico de vários carrinhos não é indexado no Riak.
+- Cada item guarda `produtoId` no formato UUID v7 canônico de `Produto.id`, quantidade, preço unitário capturado, nome capturado e seleção; não armazena Produto inteiro.
+- Há um carrinho ativo por cliente. Um carrinho novo substitui o anterior; esta entrega não mantém histórico.
 
 ### 5.2 Duração
 
-A duração lógica é 48 horas a partir da criação, como implementado hoje; leitura e edição não renovam `expiraEm`. Após o prazo, o serviço não devolve o carrinho como ativo. O Bitcask está configurado com expiração física `2d` contada da escrita, o que é limpeza de armazenamento, não a fonte da validade funcional. A expiração lógica do domínio deve prevalecer.
+A validade lógica é de 48 horas desde `criadoEm`; alterações não renovam `expiraEm`. Toda leitura e alteração verifica a expiração. Carrinho expirado não pode ser reativado; criar novo substitui o anterior. Ao acessar um carrinho expirado, pode-se removê-lo fisicamente de forma oportunista. Expiração lógica é a regra de negócio; limpeza física é manutenção. Não depender de TTL físico nativo sem validar suporte e comportamento na versão efetivamente utilizada. O Compose atual configura `bitcask.expiry=2d` desde a escrita, mas isso não define a validade funcional.
 
 ### 5.3 Leitura, escrita e concorrência
 
@@ -241,15 +271,15 @@ A duração lógica é 48 horas a partir da criação, como implementado hoje; l
 
 ## 6. Cassandra: eventos e métricas em agregados separados
 
-Os exemplos abaixo especificam consultas suportadas pelo desenho; nomes de keyspace/partições físicas e fator de replicação permanecem dependentes da configuração de implantação. Tipos/nomes das colunas devem ser mantidos consistentes com os modelos de domínio.
+O keyspace-alvo é `amazoff`, com `SimpleStrategy`, fator de replicação 1 e consistência de leitura/escrita `ONE`, para desenvolvimento local. Eventos e métricas são tabelas separadas. A partição de eventos por produto e dia UTC é o desenho a validar por execução e volume.
 
 ### 6.1 Eventos gerais
 
 Cada linha representa uma ação individual, não um contador agregado:
 
 ```text
-evento_id          text       (UUID v7 do evento)
-operacao_id        text       (chave estável de idempotência da ação)
+evento_id          text       (identidade persistida do evento)
+operacao_id        uuid       (UUID estável gerado na origem da operação)
 produto_id         text
 tipo               text       (VISUALIZACAO | ADICAO | REMOCAO)
 ocorrido_em        timestamp
@@ -260,21 +290,30 @@ quantidade_unidades bigint    (quando aplicável; não é contador de ações)
 Tabela lógica:
 
 ```sql
+CREATE TABLE eventos_por_operacao (
+    operacao_id uuid PRIMARY KEY,
+    produto_id text,
+    dia_utc date,
+    ocorrido_em timestamp,
+    tipo text,
+    quantidade_unidades bigint
+);
+
 CREATE TABLE eventos_produto (
     produto_id text,
     dia_utc date,
     ocorrido_em timestamp,
-    operacao_id text,
+    operacao_id uuid,
     evento_id text,
     tipo text,
     quantidade_unidades bigint,
-    PRIMARY KEY ((produto_id, dia_utc), ocorrido_em, operacao_id)
-) WITH CLUSTERING ORDER BY (ocorrido_em DESC, operacao_id ASC);
+    PRIMARY KEY ((produto_id, dia_utc), operacao_id)
+);
 ```
 
-Chave de partição: `(produto_id, dia_utc)`. Clustering: `ocorrido_em`, depois `operacao_id` como desempate determinístico. Isso suporta leitura dos eventos de um produto em um dia e intervalo temporal dentro da partição. Um período de vários dias é consultado por partição diária; não se faz scan global.
+Chave de partição: `(produto_id, dia_utc)`; chave de linha: `operacao_id`. Assim a chave de armazenamento identifica deterministicamente uma operação dentro do produto/dia e retries com a mesma chave não criam outra linha. Consultas de intervalo de datas percorrem as partições diárias correspondentes; o desenho físico e seus limites precisam de validação prática.
 
-`operacao_id` deve ser gerado uma vez por ação lógica e preservado em qualquer retry, junto com o mesmo `ocorrido_em`, `produto_id` e tipo. Repetir a mesma chave primária é upsert da mesma linha, não incremento. O evento não deve gerar novo ID/chave ao repetir uma tentativa. Cassandra não impõe unicidade global de `operacao_id`; deduplicação adicional além dessa chave e estabilidade dos dados requer confirmação se o domínio precisar localizar operação sem conhecer produto/data.
+`eventos_por_operacao` é o registro canônico, chaveado pelo UUID da operação; `eventos_produto` é a forma de consulta particionada por Produto/dia UTC. A aplicação tenta reservar a operação condicionalmente (`IF NOT EXISTS`), compara o conteúdo se já existir e trata conteúdo divergente como conflito; em seguida grava/repara a linha de consulta com a mesma chave. UUID estável é gerado na origem e reutilizado em todas as repetições, preservando produto, data/hora e conteúdo. O identificador isolado não garante idempotência: a aplicação precisa executar essa estratégia, inclusive em retries concorrentes. Como Cassandra não tem transação geral entre tabelas, a ação só é confirmada após o registro canônico e a linha de consulta estarem persistidos; retries completam gravações parciais sem criar outra operação. Não usar incrementos cegos de contadores como idempotência. Validar LWT, reparo após falha e desempenho em execução prática. `produto_id` usa o UUID v7 textual canônico de `Produto.id`.
 
 ### 6.2 Métricas diárias
 
@@ -305,15 +344,17 @@ CREATE TABLE metricas_diarias_produto (
 ) WITH CLUSTERING ORDER BY (dia_utc DESC);
 ```
 
-A chave lógica do agregado continua sendo `(produto_id, dia_utc)`; `mes_utc` é apenas bucket técnico de partição para limitar o intervalo da partição. Consulta de um dia usa produto, mês UTC e dia; intervalo de datas percorre os buckets mensais necessários.
+A chave lógica do agregado é `(produto_id, dia_utc)`; `mes_utc` é apenas bucket técnico de partição. Consulta de um dia usa produto, mês UTC e dia; intervalo de datas percorre os buckets mensais necessários.
 
-Atualização e idempotência:
+Atualização e convergência:
 
-1. Ler/reler os eventos deduplicados do produto/dia na tabela de eventos.
+1. A cada cinco minutos, ler/reler os eventos do produto/dia, deduplicados pela chave de operação.
 2. Calcular contagens absolutas: uma visualização por evento `VISUALIZACAO`, uma adição por evento `ADICAO`, uma remoção por evento `REMOCAO`. `quantidade_unidades` não multiplica esses totais.
-3. Gravar/substituir os três totais e `agregado_em` na tabela de métricas separada. Não usar incrementos de contador em retry.
-4. Serializar atualizações por produto/dia ou usar controle condicional aprovado, para impedir que um cálculo antigo sobrescreva uma projeção mais nova.
-5. Reexecutar o cálculo deve produzir os mesmos valores para o mesmo conjunto de eventos. Eventos atrasados são atribuídos ao dia UTC de `ocorrido_em` e exigem recalcular essa partição.
+3. Serializar execuções concorrentes da mesma chave `(produtoId, diaUtc)`.
+4. Gravar/substituir os três totais absolutos e `agregadaEm`, que registra a última atualização. Reprocessar recalcula e substitui a projeção sem somar novamente eventos já incluídos.
+5. Eventos atrasados são atribuídos ao dia UTC de `ocorridoEm`; a projeção converge após a agregação seguinte. Atraso temporário de atualização é permitido.
+
+Eventos individuais são a fonte para reconstrução das métricas e devem ser retidos por pelo menos 30 dias. Cassandra não oferece transação geral entre tabelas: gravar evento e atualizar métrica são operações separadas, não uma única operação atômica. Se a projeção falhar, o evento confirmado permanece como fonte para reprocessamento.
 
 ### 6.3 Limites e consultas
 
@@ -321,7 +362,7 @@ Atualização e idempotência:
 - Métrica: buscar produto/dia ou intervalo de dias do produto por mês UTC.
 - Não consultar Cassandra por categoria de Produto; essa consulta pertence ao MongoDB.
 - Os agregados são gravados por contratos/repositorios separados. Escrever um evento não implica que a projeção diária já tenha sido atualizada.
-- Tamanho máximo da partição, volume por produto/dia, retenção de eventos, replicação e consistência de leitura/escrita precisam ser definidos após estimar volume e ambiente. Não há Cassandra configurado hoje.
+- Limites práticos de tamanho/volume de partição e funcionamento do particionamento diário ainda precisam ser validados. Cassandra não está configurado hoje.
 
 ## 7. Contratos entre serviços e repositórios
 
@@ -333,8 +374,8 @@ Contratos conceituais; não significam classes existentes:
 | `ProdutoService` | `ProdutoRepository`: salvar, buscar por ID, consultar categoria/disponibilidade, atualizar e remover. Persiste MongoDB e mantém os índices manuais via `EstoqueManager`. |
 | `AvaliacaoService` | `AvaliacaoRepository` e `ProdutoRepository`: verificar Produto, salvar/listar avaliações separadamente e calcular média em consulta. |
 | `CarrinhoService` | `CarrinhoRepository` Riak: ler/escrever o agregado usando chave do cliente, expiração e vclock. O serviço atual já é compartilhado por API e menu de carrinho. |
-| `EventoService` | `EventoRepository` Cassandra: gravar/consultar evento individual idempotente por operação. |
-| `AgregacaoMetricaService` | `EventoRepository` para leitura e `MetricaDiariaRepository` Cassandra para substituição idempotente da projeção. |
+| `EventoService` | `EventoRepository` Cassandra: gravar/consultar evento individual; exigir UUID estável, confirmar gravação e detectar repetição idêntica ou conflito por conteúdo diferente. |
+| `AgregacaoMetricaService` | `EventoRepository` para leitura e `MetricaDiariaRepository` Cassandra para substituir totais absolutos a cada cinco minutos, serializando por produto/dia. |
 | `EstoqueManager` | Coordena apenas ABB e Hash manuais; o serviço de Produto usa-o como índice dos Produtos persistidos. Não acessa MongoDB diretamente. |
 
 Forma geral de chamada:
@@ -354,8 +395,8 @@ Não existe transação distribuída implícita entre MongoDB, Riak e Cassandra.
 | Fluxo | Ordem/contrato | Falha parcial e recuperação |
 |---|---|---|
 | Produto + índices ED | Confirmar gravação MongoDB; depois atualizar ABB e Hash | Se índice falhar após commit, bloquear uso inconsistente e reconstruir ambos do MongoDB; não simular rollback confirmado no banco. |
-| Ação no carrinho + evento | Primeiro confirmar a mutação do Carrinho no Riak; depois gravar o Evento com `operacaoId` estável | Se evento falhar, indicar que o carrinho foi salvo e a métrica está pendente; retry/reconciliação deve usar a mesma operação e não repetir a ação de negócio. O mecanismo de fila/retry ainda não está definido. |
-| Evento + métrica diária | Persistir Evento na tabela própria; atualizar a projeção em operação separada | Se a projeção falhar, manter o Evento e recalcular a partição diária. Se evento falhar, não publicar contagem sem fonte. |
+| Ação no carrinho + evento | Primeiro confirmar a mutação do Carrinho no Riak; depois gravar o Evento com `operacaoId` estável | Se evento falhar, indicar que o carrinho foi salvo e a métrica está pendente. Um retry deve passar pela futura deduplicação; reutilizar `operacaoId` sem mecanismo efetivo não basta para garantir uma única contagem. |
+| Evento + métrica diária | Confirmar Evento na tabela própria; atualizar a projeção absoluta na tabela separada em execução agendada | Não há transação geral entre tabelas. Se a projeção falhar, manter o Evento e recalcular na agregação seguinte. Deduplicar pela estratégia da seção 6; substituir totais, nunca incrementar cegamente. |
 | Cliente/Produto + Avaliação | Validar referência e gravar o documento Avaliação separado | Corrida com exclusão de Produto e política de exclusão de Produto/Avaliação ainda precisam ser decididas; não assumir cascata/transação multi-documento. |
 
 Erros de dependência devem ser distintos de entidade inexistente. Indisponibilidade não deve virar resposta vazia ou dados de demonstração.
@@ -371,22 +412,22 @@ Erros de dependência devem ser distintos de entidade inexistente. Indisponibili
 | CLI/API | `CartMenu` e `CartController` reutilizam `CartService` | Menus e rotas dos serviços permanentes; manter todos os adaptadores chamando a mesma camada |
 | Testes | Testes unitários ED e servidor HTTP falso do Riak | Testes Mongo/Cassandra reais ou containers de integração aprovados; testes reais de Riak; falhas e reprocessamentos parciais |
 
-## 10. Pendências que exigem decisão
+## 10. Pendências de validação e implementação
 
-As decisões fixas da seção 1 não estão pendentes. Permanecem abertas somente detalhes não cobertos por essas decisões ou por evidência suficiente:
+As decisões arquiteturais desta tarefa estão encerradas. Permanecem apenas decisões acadêmicas ainda sem aprovação e validações práticas/implementação:
 
 1. Cliente: email é único? Quais dados adicionais são aceitos? Política e algoritmo para credenciais.
 2. Endereço: campos obrigatórios e limite de endereço padrão por Cliente.
-3. Produto: categoria é texto ou ID de catálogo? Validações de preço/estoque, limites de consulta e política de remoção com avaliações.
+3. Produto: validações de preço/estoque, limites de consulta e política de remoção com avaliações. A categoria canônica já está definida como `String`/BSON string no campo `categoria`; normalização do texto não está definida.
 4. Estoque: limiar e semântica de baixo estoque; atualização absoluta ou delta; regra para quantidade negativa; método concorrente de atualização Mongo e reconstrução de índices.
 5. Avaliação: escala, arredondamento da média, edição/exclusão e retenção ao remover Produto.
-6. Eventos: lista oficial de tipos e relação com ações reais do sistema; estabilidade/escopo global de `operacaoId`; eventos atrasados e prazo de retenção.
-7. Métricas: atraso máximo e periodicidade de agregação; política de serialização/CAS por produto/dia; volume esperado por partição.
-8. MongoDB: versão, host/porta, base, segurança, shard key (se aplicável), read/write concern, paginação e política de consistência concorrente. Índices deste documento são proposta inicial derivada das consultas descritas.
-9. Cassandra: versão, keyspace, RF, consistência, limite de partição e retenção; confirmar que as consultas acadêmicas são cobertas pelo desenho.
-10. Riak: valores de quórum fora do Compose local, política de conflitos em múltiplas instâncias e comportamento após timeout de escrita de resultado incerto.
-11. Recuperação: mecanismo operacional para retry/reconciliação de evento métrico após sucesso parcial do carrinho. Nenhum mecanismo de fila ou outro banco está sendo pressuposto.
-12. Critério acadêmico: validar a especificação e a configuração final com os requisitos oficiais da disciplina; esta consolidação técnica não substitui aprovação docente.
+6. Confirmar que a transcrição oficial exige somente os tipos de evento documentados; retenção mínima de 30 dias e agregação a cada cinco minutos são decisões técnicas já fixadas.
+7. Validar em execução o teste de idempotência, conflito para mesma chave com conteúdo distinto, reprocessamento de métricas e serialização concorrente por produto/dia.
+8. Validar versões efetivas das imagens, conectividade, persistência após reinício e serviços MongoDB/Cassandra locais; suas portas e parâmetros-alvo estão definidos na seção 1.
+9. Validar o particionamento Cassandra por produto/dia UTC e limites de partição usando volume representativo.
+10. Validar no Riak real expiração lógica, substituição, limpeza oportunista e recuperação após reinício/conflito. O bucket lógico é `carrinhos`; a implementação observada usa `amazoff_carrinhos`.
+11. Implementar os adaptadores, persistência, reconstrução ABB/Hash e menu de terminal conforme os contratos deste documento. Não há classe de persistência implementada nesta revisão.
+12. Conferir transcrições oficiais ainda não versionadas e decisões acadêmicas de domínio que seguem abertas; esta consolidação não cria requisito oficial.
 
 ## Referências do repositório
 

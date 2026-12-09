@@ -1,6 +1,6 @@
 # Modelagem do AmazOFF
 
-Os diagramas abaixo apresentam as entregas separadas. O modelo detalhado, regras, operações e decisões pendentes estão em [`docs/specification/README.md`](specification/README.md). A distribuição de bancos é apenas uma proposta, ainda sem aprovação.
+Os diagramas abaixo apresentam as entregas separadas. O modelo detalhado, regras, operações e pendências estão em [`docs/specification/README.md`](specification/README.md). A distribuição MongoDB (Cliente, Produto e Avaliação), Riak KV (Carrinho) e Cassandra (Evento individual e Métrica diária) está definida; as configurações-alvo locais e validações práticas constam na arquitetura de persistência.
 
 ## Entregas separadas
 
@@ -18,9 +18,9 @@ flowchart LR
   subgraph BD[Banco de Dados II]
     CLI[Terminal e menus] --> CASOS[Operações conceituais]
     CASOS --> CONTRATOS[Contratos de leitura e escrita]
-    CONTRATOS -. bancos ainda não aprovados .-> MDB[(MongoDB proposto)]
-    CONTRATOS -. bancos ainda não aprovados .-> RIAK[(Riak proposto)]
-    CONTRATOS -. bancos ainda não aprovados .-> CASS[(Cassandra proposto)]
+    CONTRATOS --> MDB[(MongoDB: Cliente, Produto e Avaliação)]
+    CONTRATOS --> RIAK[(Riak KV: Carrinho)]
+    CONTRATOS --> CASS[(Cassandra: Evento e Métrica)]
   end
 ```
 
@@ -47,14 +47,14 @@ erDiagram
 |---|---|---|
 | Cliente | `id: String`; `email: String`; `senhaHash: String`; `dadosAcesso: Map<String,String>`; `criadoEm: Instant`; `atualizadoEm: Instant`; `enderecos: Endereco[]` | Raiz do agregado que controla seus endereços. Email único é recomendação a confirmar. `dadosAcesso` não duplica email, senha/hash ou endereço. |
 | Endereco | `id: String`; `destinatario: String`; `rua: String`; `numero: String`; `complemento: String?`; `bairro: String`; `cidade: String`; `estado: String`; `codigoPostal: String`; `pais: String`; `instrucaoEntrega: String?`; `padrao: Boolean` | Estrutura interna de Cliente, zero ou muitos. Um endereço padrão no máximo é recomendação. Campos obrigatórios: destinatário, rua, número, bairro, cidade, estado, código postal e país. |
-| Produto | `id: String`; `nome: String`; `descricao: String`; `preco: Decimal`; `categoriaId: String`; `marca: String`; `imagem: String`; `estoque: Integer`; `quantidadeVendida: Long`; `criadoEm: Instant` | Identificador único. Recomenda-se imutável. Quantidade vendida significa unidades em vendas confirmadas; sem checkout no escopo, carrinho não a incrementa e o valor não é inferido. |
+| Produto | `id: String`; `nome: String`; `descricao: String`; `preco: Decimal`; `categoria: String`; `marca: String`; `imagem: String`; `estoque: Integer`; `quantidadeVendida: Long`; `criadoEm: Instant` | `id` é o único código usado pela ABB e Hash; persiste como MongoDB `_id` String e UUID v7 textual canônico de ED-001, idêntico em todas as referências `produtoId`. `categoria` é String/BSON string. Quantidade vendida significa unidades em vendas confirmadas; sem checkout no escopo, carrinho não a incrementa e o valor não é inferido. |
 | Avaliacao | `id: String`; `produtoId: String`; `nota: Decimal`; `comentario: String`; `criadaEm: Instant` | Pertence a um Produto por id. Média é calculada da soma das notas dividida pela contagem; sem avaliações, não há média. Escala, edição e exclusão aguardam confirmação. |
-| Carrinho | `id: String`; `clienteId: String`; `criadoEm: Instant`; `atualizadoEm: Instant`; `expiraEm: Instant`; `itens: ItemCarrinho[]`; `status: ATIVO/EXPIRADO` | Agregado efêmero. Duração lógica de 48h desde criação; alterações não renovam `expiraEm`. A política de limpeza física depois da expiração continua pendente. |
+| Carrinho | `id: String`; `clienteId: String`; `criadoEm: Instant`; `atualizadoEm: Instant`; `expiraEm: Instant`; `itens: ItemCarrinho[]`; `status: ATIVO/EXPIRADO` | Bucket lógico Riak `carrinhos`, chave `clienteId`; um carrinho ativo por cliente. Validade lógica de 48h desde criação, sem renovação; expirado não reativa; novo substitui o anterior sem histórico. Limpeza física oportunista ao acessar expirado. |
 | ItemCarrinho | `produtoId: String`; `quantidade: Integer`; `precoUnitario: Decimal`; `nomeProdutoCapturado: String?` | Estrutura interna de Carrinho. Quantidade positiva. Preço capturado ao adicionar, sem atualização automática; subtotal derivado. |
-| EventoMetricaProduto | `id: String`; `produtoId: String`; `tipo: VISUALIZACAO/ADICAO/REMOCAO`; `ocorridoEm: Instant`; `operacaoId: String`; `quantidadeUnidades: Integer?` | Evento individual imutável de uma ação; `operacaoId` permite deduplicação. Conta ações, não pessoas ou unidades. |
+| EventoMetricaProduto | `id: String`; `produtoId: String`; `tipo: VISUALIZACAO/ADICAO/REMOCAO`; `ocorridoEm: Instant`; `operacaoId: UUID`; `quantidadeUnidades: Integer?` | UUID estável gerado na origem e reutilizado em retries. A aplicação garante deduplicação; mesmo identificador com conteúdo diferente é conflito. Gravação confirmada antes de considerar ação registrada. |
 | MetricaDiariaProduto | `produtoId: String`; `diaUtc: LocalDate`; `visualizacoes: Long`; `adicoesCarrinho: Long`; `remocoesCarrinho: Long`; `agregadaEm: Instant` | Projeção por produto e dia UTC. Contadores somam ações deduplicadas, não visitantes únicos nem unidades vendidas. Pode ser reconstruída dos eventos retidos. |
 
-O dia UTC corresponde ao intervalo fechado no início e aberto no fim: das 00:00 UTC inclusivas até as 00:00 UTC do dia seguinte, exclusivas. Eventos atrasados são atribuídos à data UTC de `ocorridoEm`. Reprocessar uma janela deve substituir ou recalcular a projeção sem duplicar operações. Retenção recomendada para eventos individuais: pelo menos 30 dias, ainda sujeita à aprovação da equipe.
+O dia UTC corresponde ao intervalo fechado no início e aberto no fim: das 00:00 UTC inclusivas até as 00:00 UTC do dia seguinte, exclusivas. Eventos atrasados são atribuídos à data UTC de `ocorridoEm`. Agregação ocorre a cada cinco minutos, serializada por produto/dia; reprocessar substitui os totais recalculados, sem soma duplicada. Atrasos são permitidos e a projeção converge. Eventos individuais são retidos por pelo menos 30 dias. Cassandra não oferece transação geral entre eventos e métricas.
 
 ## Modelos internos da Estrutura de Dados
 
@@ -118,28 +118,32 @@ Este diagrama preserva o escopo conceitual de ED; não altera a implementação 
 | Cadastrar/atualizar Cliente | Cliente por id/email | Agregado Cliente e Enderecos internos | Gravar como unidade; evitar duplicidade de email se aprovada; não expor senha. |
 | Cadastrar/consultar/atualizar Produto | Produto por id, categoria ou disponibilidade | Agregado Produto | ID imutável recomendado; atualizações concorrentes não podem sobrescrever sem detecção. |
 | Abrir/consultar Carrinho | Carrinho ativo por cliente e produtos atuais | Criação de Carrinho vazio quando necessário | TTL 48h; distinguir ausência de falha do banco. |
-| Adicionar ItemCarrinho | Produto/preço e Carrinho ativo | Item, Carrinho e evento ADICAO | Validar quantidade e produto; capturar preço; operação idempotente; estoque não reservado. |
-| Remover ItemCarrinho | Carrinho e item | Carrinho e evento REMOCAO | Contar uma ação bem-sucedida; não alterar estoque. |
+| Adicionar ItemCarrinho | Produto/preço e Carrinho ativo | Item, Carrinho e evento ADICAO | Validar quantidade e produto; capturar preço; UUID estável e deduplicação da operação; estoque não reservado. |
+| Remover ItemCarrinho | Carrinho e item | Carrinho e evento REMOCAO | Contar uma ação bem-sucedida com UUID estável e deduplicação; não alterar estoque. |
 | Alterar quantidade | Carrinho e item | Item e Carrinho | Quantidade positiva; alteração não é evento ADICAO/REMOCAO. |
 | Expirar Carrinho | Carrinhos com `expiraEm <= agora` | Estado expirado ou remoção física | Não conta remoção métrica; carrinho expirado não pode ser reaberto como ativo. |
 | Registrar visualização | Produto | Evento VISUALIZACAO | Uma ação por abertura explícita de detalhe, não por resultado de busca. |
-| Agregar métricas | Eventos por Produto, janela e operação | MetricaDiariaProduto por produto e `diaUtc` | Deduplicar por `operacaoId`; atrasos e reprocessamento não podem duplicar contadores. |
+| Agregar métricas | Eventos por Produto, janela e operação | MetricaDiariaProduto por produto e `diaUtc` | Recalcular/substituir totais a cada cinco minutos; serializar por produto/dia; evento deduplicado por estratégia da aplicação. |
 
-Para consistência, durabilidade esperada, referências e falhas por operação, consulte a matriz completa na seção 6.3 da [especificação](specification/README.md). A escolha de bancos permanece pendente.
+Para consistência, durabilidade esperada, referências e falhas por operação, consulte a matriz completa na seção 6.3 da [especificação](specification/README.md). As configurações físicas e operacionais dos bancos permanecem pendentes.
 
-## Proposta de distribuição, não aprovada
+## Distribuição de persistência definida
 
 ```mermaid
 flowchart TB
   MENU[Menu de terminal] --> CASOS[Operações BD conceituais]
   CASOS --> CLIENTE[Agregado Cliente]
   CASOS --> PRODUTO[Agregado Produto]
+  CASOS --> AVALIACAO[Agregado Avaliação]
   CASOS --> CARRINHO[Agregado Carrinho]
-  CASOS --> METRICAS[Eventos e métricas]
-  CLIENTE -. sugestão .-> MDB[(MongoDB)]
-  PRODUTO -. sugestão .-> MDB
-  CARRINHO -. sugestão .-> RIAK[(Riak)]
-  METRICAS -. sugestão .-> CASS[(Cassandra)]
+  CASOS --> EVENTOS[Agregado Evento geral]
+  CASOS --> METRICAS[Agregado Métrica diária]
+  CLIENTE --> MDB[(MongoDB)]
+  PRODUTO --> MDB
+  AVALIACAO --> MDB
+  CARRINHO --> RIAK[(Riak KV)]
+  EVENTOS --> CASS[(Cassandra)]
+  METRICAS --> CASS
 ```
 
-MongoDB, Riak e Cassandra são sugestões; a equipe precisa aprovar pelo menos dois bancos permitidos e atualizar os desenhos de configuração em tarefa própria. Não há API REST obrigatória na especificação transcrita. Os nomes e modelos documentados não afirmam que os componentes estejam implementados no backend.
+Os três bancos e suas responsabilidades estão definidos. Configurações-alvo, estado do Compose e pendências de validação prática estão em [arquitetura de persistência](database/ARQUITETURA_PERSISTENCIA.md). A arquitetura não significa que as integrações estejam implementadas. Não há API REST obrigatória na especificação acadêmica transcrita; o menu de terminal reutiliza os serviços de aplicação, sem duplicar regras.

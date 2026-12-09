@@ -1,3 +1,4 @@
+
 services:
   riak:
     image: kefirgames/riak:2.9.2
@@ -11,5 +12,7 @@ services:
     volumes:
       - riak-data:/var/lib/riak
       - ./docker/riak/cart.conf.sh:/etc/riak/prestart.d/zz-amazoff-cart.sh:ro
+
+
 volumes:
   riak-data:

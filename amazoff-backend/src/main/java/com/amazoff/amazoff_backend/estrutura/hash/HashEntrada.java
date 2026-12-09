@@ -1,7 +1,11 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.hash;
 
 // O valor guarda uma referência ao objeto Produto, e não uma cópia dele.
 // Isso será importante para manter a Hash Table e a ABB sincronizadas.
+
+import com.amazoff.amazoff_backend.model.Produto;
+
+import java.util.Objects;
 
 /**
  * Representa um elemento armazenado na Hash Table.
@@ -15,12 +19,9 @@ public class HashEntrada {
     private Produto valor;
     private HashEntrada proximo;
 
-    public HashEntrada() {
-    }
-
     public HashEntrada(String chave, Produto valor, HashEntrada proximo) {
-        this.chave = chave;
-        this.valor = valor;
+        this.chave = Objects.requireNonNull(chave, "Chave obrigatória.");
+        this.valor = Objects.requireNonNull(valor, "Produto obrigatório.");
         this.proximo = proximo;
     }
 
@@ -28,16 +29,8 @@ public class HashEntrada {
         return chave;
     }
 
-    public void setChave(String chave) {
-        this.chave = chave;
-    }
-
     public Produto getValor() {
         return valor;
-    }
-
-    public void setValor(Produto valor) {
-        this.valor = valor;
     }
 
     public HashEntrada getProximo() {

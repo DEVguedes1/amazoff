@@ -1,4 +1,6 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.abb;
+
+import com.amazoff.amazoff_backend.model.Produto;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -7,34 +9,21 @@ import java.util.regex.Pattern;
 
 public class BuscaBinaria {
     private static final Pattern CODIGO = Pattern.compile(
-            " *([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}) *",
-            Pattern.CASE_INSENSITIVE);
-
+            "^ *([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}) *$",
+            Pattern.CASE_INSENSITIVE
+    );
     private NoArvore raiz;
     private int tamanho;
 
     public BuscaBinaria() {
     }
 
-    public BuscaBinaria(NoArvore raiz, int tamanho) {
-        this.raiz = raiz;
-        this.tamanho = tamanho;
-    }
-
     public NoArvore getRaiz() {
         return raiz;
     }
 
-    public void setRaiz(NoArvore raiz) {
-        this.raiz = raiz;
-    }
-
     public int getTamanho() {
         return tamanho;
-    }
-
-    public void setTamanho(int tamanho) {
-        this.tamanho = tamanho;
     }
 
     public boolean inserir(Produto produto) {
@@ -47,7 +36,9 @@ public class BuscaBinaria {
         } else {
             NoArvore atual = raiz;
             while (true) {
-                int comparacao = codigo.compareTo(atual.getProduto().getId());
+                int comparacao = codigo.compareTo(
+                        normalizarCodigo(atual.getProduto().getId())
+                );
                 if (comparacao == 0) {
                     return false;
                 }
@@ -68,7 +59,9 @@ public class BuscaBinaria {
         String codigo = normalizarCodigo(id);
         NoArvore atual = raiz;
         while (atual != null) {
-            int comparacao = codigo.compareTo(atual.getProduto().getId());
+            int comparacao = codigo.compareTo(
+                    normalizarCodigo(atual.getProduto().getId())
+            );
             if (comparacao == 0) {
                 return atual.getProduto();
             }
@@ -83,7 +76,9 @@ public class BuscaBinaria {
         NoArvore atual = raiz;
         boolean esquerda = false;
         while (atual != null) {
-            int comparacao = codigo.compareTo(atual.getProduto().getId());
+            int comparacao = codigo.compareTo(
+                    normalizarCodigo(atual.getProduto().getId())
+            );
             if (comparacao == 0) {
                 break;
             }
