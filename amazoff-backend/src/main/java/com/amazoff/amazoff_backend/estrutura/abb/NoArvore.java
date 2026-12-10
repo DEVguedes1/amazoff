@@ -1,14 +1,17 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.abb;
+
+import com.amazoff.amazoff_backend.model.Produto;
+
+import java.util.Objects;
 
 public class NoArvore {
     private Produto produto;
     private NoArvore esquerda;
     private NoArvore direita;
 
-    public NoArvore() {
-    }
 
     public NoArvore(Produto produto, NoArvore esquerda, NoArvore direita) {
+        Objects.requireNonNull(produto);
         this.produto = produto;
         this.esquerda = esquerda;
         this.direita = direita;
@@ -19,7 +22,7 @@ public class NoArvore {
     }
 
     public void setProduto(Produto produto) {
-        this.produto = produto;
+        this.produto = Objects.requireNonNull(produto);
     }
 
     public NoArvore getEsquerda() {

@@ -1,9 +1,11 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.hash;
 
+import com.amazoff.amazoff_backend.model.Produto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -147,9 +149,15 @@ class ProdutoHashTableTest {
         for (int tentativa = 0; tentativa < 10_000; tentativa++) {
             Produto produto = criarProduto();
 
-            int indice = Math.floorMod(
-                    produto.getId().hashCode(),
-                    tabela.getCapacidade()
+            int hash = 0x811C9DC5;
+
+            for (byte valor : produto.getId().getBytes(StandardCharsets.US_ASCII)) {
+                hash ^= valor & 0xFF;
+                hash *= 0x01000193;
+            }
+
+            int indice = (int) (
+                    Integer.toUnsignedLong(hash) % tabela.getCapacidade()
             );
 
             Produto[] grupo = encontrados.get(indice);

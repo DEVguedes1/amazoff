@@ -1,4 +1,8 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.estoque;
+
+import com.amazoff.amazoff_backend.estrutura.abb.BuscaBinaria;
+import com.amazoff.amazoff_backend.estrutura.hash.ProdutoHashTable;
+import com.amazoff.amazoff_backend.model.Produto;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -145,18 +149,46 @@ public class EstoqueManager {
             );
         }
 
-        Produto removidoHash = produtoHashTable.remover(id);
+        // Primeiro remove da ABB.
         Produto removidoArvore = buscaBinaria.remover(id);
 
-        if (removidoHash != removidoArvore) {
+        if (removidoArvore != produtoHash) {
             throw new IllegalStateException(
-                    "Falha ao sincronizar a remoção."
+                    "Falha ao remover o produto da ABB."
             );
         }
 
-        return removidoHash;
-    }
+        try {
+            // Depois remove da Hash Table.
+            Produto removidoHash = produtoHashTable.remover(id);
 
+            if (removidoHash != produtoHash) {
+                throw new IllegalStateException(
+                        "Falha ao remover o produto da Hash Table."
+                );
+            }
+
+            return removidoHash;
+
+        } catch (RuntimeException erro) {
+
+            // Tenta restaurar a ABB caso a remoção da Hash falhe.
+            try {
+                boolean restaurado = buscaBinaria.inserir(produtoHash);
+
+                if (!restaurado) {
+                    throw new IllegalStateException(
+                            "Não foi possível restaurar o produto na ABB."
+                    );
+                }
+
+            } catch (RuntimeException erroRestauracao) {
+                erro.addSuppressed(erroRestauracao);
+            }
+
+            throw erro;
+        }
+    }
     /**
      * Retorna os produtos em ordem crescente de ID.
      */
@@ -179,7 +211,7 @@ public class EstoqueManager {
             }
         }
 
-        return produtosBaixoEstoque;
+        return List.copyOf(produtosBaixoEstoque);
     }
 
     public int getLimiteEstoqueBaixo() {

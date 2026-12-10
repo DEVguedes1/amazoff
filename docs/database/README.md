@@ -5,7 +5,7 @@
 | Agregado | Banco | Limite e referência |
 |---|---|---|
 | Cliente | MongoDB | Cliente e Endereços como um agregado; Endereços são subdocumentos |
-| Produto | MongoDB | Catálogo durável; identificador é o código usado pela ABB e Hash |
+| Produto | MongoDB | Catálogo durável; `_id` é o mesmo UUID v7 textual canônico usado como código na ABB e Hash |
 | Avaliação | MongoDB | Documento separado com referência `produtoId` |
 | Carrinho | Riak KV | Chave `clienteId`, validade lógica de 48 horas, itens internos referenciam Produtos por ID |
 | Evento geral | Cassandra | Eventos individuais, gravados separadamente das métricas |
@@ -21,7 +21,7 @@ O desenho de coleções, documentos, índices, tabelas, chaves, consultas, contr
 - **Estruturas de Dados:** ABB, Hash e `EstoqueManager` funcionam em memória; não carregam Produtos do MongoDB nem persistem alterações.
 - **Menus:** somente o carrinho possui menu CLI. Menu e API atuais reutilizam o mesmo `CartService`; os demais serviços ainda precisam ser implementados.
 
-Esta documentação define o alvo acordado, sem afirmar que as integrações futuras já funcionam. Os parâmetros de cluster, capacidade e algumas regras de domínio permanecem pendentes conforme detalhado no documento de arquitetura.
+Esta documentação define o alvo acordado, sem afirmar que as integrações futuras já funcionam. Versões efetivas das imagens, recuperação após reinício, deduplicação e reprocessamento, expiração/substituição de carrinhos e particionamento Cassandra dependem de validação prática.
 
 ## Semântica de eventos e métricas
 
@@ -29,8 +29,10 @@ Esta documentação define o alvo acordado, sem afirmar que as integrações fut
 - `ADICAO`: ação bem-sucedida de adicionar ao carrinho.
 - `REMOCAO`: ação bem-sucedida de remover do carrinho; expiração e alteração de quantidade não contam como remoção.
 - Métricas contam ações, não visitantes únicos nem unidades. `quantidadeUnidades` é um atributo separado do evento.
-- `diaUtc` deriva de `ocorridoEm`. Eventos e métricas são agregados separados; a projeção deve ser reprocessável sem duplicar contagens.
-- A retenção de eventos e atraso máximo da agregação ainda precisam de decisão.
+- `operacaoId` é UUID estável gerado na origem e reutilizado em retries; a aplicação implementa deduplicação, trata conteúdo diferente como conflito e só confirma a ação registrada após confirmar a gravação do evento. O identificador sozinho não garante idempotência.
+- Eventos individuais são fonte de reconstrução e têm retenção mínima de 30 dias. A agregação ocorre a cada cinco minutos, usa `ocorridoEm` em UTC e substitui totais recalculados, serializando por produto/dia. Atrasos são permitidos e a projeção deve convergir. Cassandra não fornece transação geral entre a tabela de eventos e a de métricas.
+
+As portas e configurações-alvo locais, bem como a conferência do Compose Riak existente, estão descritas na [arquitetura de persistência](ARQUITETURA_PERSISTENCIA.md#configuração-alvo-de-desenvolvimento-local). MongoDB usa `amazoff` e coleções `clientes`, `produtos`, `avaliacoes`; Riak usa bucket lógico `carrinhos`; Cassandra usa keyspace `amazoff`.
 
 ## Requisitos da disciplina
 

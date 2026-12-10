@@ -1,4 +1,6 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.hash;
+
+import com.amazoff.amazoff_backend.model.Produto;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -6,6 +8,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import java.nio.charset.StandardCharsets;
 // Nesta etapa, a Hash Table utiliza composição e encadeamento, não uma hierarquia de tipos.
 
 /**
@@ -22,7 +25,7 @@ public class ProdutoHashTable {
             new BigDecimal("0.75");
 
     private static final Pattern UUID_V7 = Pattern.compile(
-            "^\\s*([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\s*$",
+            "^ *([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}) *$",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -70,11 +73,21 @@ public class ProdutoHashTable {
 
     /**
      * Calcula a posição da chave na tabela.
-     *
-     * Math.floorMod evita índices negativos.
      */
+
     private int calcularIndice(String chave) {
-        return Math.floorMod(chave.hashCode(), capacidade);
+        return calcularIndice(chave, capacidade);
+    }
+
+    private int calcularIndice(String chave, int capacidadeTabela) {
+        int hash = 0x811C9DC5;
+
+        for (byte valor : chave.getBytes(StandardCharsets.US_ASCII)) {
+            hash ^= valor & 0xFF;
+            hash *= 0x01000193;
+        }
+
+        return (int) (Integer.toUnsignedLong(hash) % capacidadeTabela);
     }
 
     /**
@@ -85,29 +98,36 @@ public class ProdutoHashTable {
      */
     private void redimensionar() {
 
-        // Guarda os buckets existentes antes da expansão.
-        ArrayList<Bucket> bucketsAntigos = buckets;
+        // Impede estouro ao dobrar a capacidade.
+        if (capacidade > Integer.MAX_VALUE / 2) {
+            throw new IllegalStateException(
+                    "Não é possível aumentar mais a capacidade da Hash Table."
+            );
+        }
 
-        // Duplica a capacidade.
-        capacidade *= 2;
+        int novaCapacidade = capacidade * 2;
 
-        // Cria os novos buckets vazios.
-        inicializarBuckets();
+        // Cria uma estrutura temporária sem alterar a tabela atual.
+        ArrayList<Bucket> novosBuckets = new ArrayList<>();
 
-        // Percorre todos os buckets antigos.
-        for (Bucket bucketAntigo : bucketsAntigos) {
+        for (int i = 0; i < novaCapacidade; i++) {
+            novosBuckets.add(new Bucket());
+        }
+
+        // Redistribui as entradas nos novos buckets.
+        for (Bucket bucketAntigo : buckets) {
 
             HashEntrada atual = bucketAntigo.getPrimeiraEntrada();
 
             while (atual != null) {
 
-                // Calcula novamente o índice considerando
-                // a nova capacidade.
-                int novoIndice = calcularIndice(atual.getChave());
+                int novoIndice = calcularIndice(
+                        atual.getChave(),
+                        novaCapacidade
+                );
 
-                Bucket novoBucket = buckets.get(novoIndice);
+                Bucket novoBucket = novosBuckets.get(novoIndice);
 
-                // Cria uma nova entrada preservando o mesmo Produto.
                 HashEntrada novaEntrada = new HashEntrada(
                         atual.getChave(),
                         atual.getValor(),
@@ -119,8 +139,11 @@ public class ProdutoHashTable {
                 atual = atual.getProximo();
             }
         }
-    }
 
+        // Publica a nova estrutura somente depois da redistribuição.
+        this.buckets = novosBuckets;
+        this.capacidade = novaCapacidade;
+    }
     /**
      * Insere um produto na Hash Table.
      *
@@ -132,12 +155,12 @@ public class ProdutoHashTable {
         }
 
         String chave = normalizarId(produto.getId());
-        int indice = calcularIndice(chave);
 
+        // Verifica duplicidade antes de qualquer redimensionamento.
+        int indice = calcularIndice(chave);
         Bucket bucket = buckets.get(indice);
         HashEntrada atual = bucket.getPrimeiraEntrada();
 
-        // Verifica duplicidade percorrendo a corrente.
         while (atual != null) {
             if (atual.getChave().equals(chave)) {
                 return false;
@@ -146,9 +169,16 @@ public class ProdutoHashTable {
             atual = atual.getProximo();
         }
 
-        // POLIMORFISMO NÃO É NECESSÁRIO NESTA OPERAÇÃO:
-        // a estrutura utiliza composição entre Bucket e HashEntrada.
-        // A nova entrada é adicionada ao início da corrente.
+        // Redimensiona antes de inserir caso a próxima entrada
+        // ultrapasse o fator de carga máximo.
+        if (tamanho + 1 > capacidade * fatorCarga.doubleValue()) {
+            redimensionar();
+        }
+
+        // Recalcula o índice porque a capacidade pode ter mudado.
+        indice = calcularIndice(chave);
+        bucket = buckets.get(indice);
+
         HashEntrada novaEntrada = new HashEntrada(
                 chave,
                 produto,
@@ -158,14 +188,8 @@ public class ProdutoHashTable {
         bucket.setPrimeiraEntrada(novaEntrada);
         tamanho++;
 
-        // Verifica se o fator de carga ultrapassou o limite.
-        if (tamanho > capacidade * fatorCarga.doubleValue()) {
-            redimensionar();
-        }
-
         return true;
     }
-
     /**
      * Busca um produto pelo seu ID.
      *

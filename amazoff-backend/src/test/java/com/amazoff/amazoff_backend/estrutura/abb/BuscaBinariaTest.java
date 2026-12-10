@@ -1,5 +1,7 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.abb;
 
+import com.amazoff.amazoff_backend.estrutura.abb.BuscaBinaria;
+import com.amazoff.amazoff_backend.model.Produto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

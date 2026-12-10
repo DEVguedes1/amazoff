@@ -1,4 +1,4 @@
-package com.amazoff.amazoff_backend.model;
+package com.amazoff.amazoff_backend.estrutura.hash;
 
 /*
     1. Antes, Bucket armazenava id, Produto e HashEntrada, misturando

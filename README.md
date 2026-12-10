@@ -51,10 +51,16 @@ Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=3001 node ser
 - [Persistência poliglota](docs/database/README.md)
 - [Diagramas](docs/MODELAGEM_MERMAID.md)
 - [Contrato de API](docs/api/README.md)
-- [Relatório de limpeza e reorganização](docs/RELATORIO_LIMPEZA_E_REORGANIZACAO.md)
 
 ## Banco de Dados II — Carrinho no Riak
 
 O carrinho da Aplicação Azul usa o Riak KV. O backend guarda o agregado por
-cliente no bucket `amazoff_carrinhos` e bloqueia seu uso **48 horas após a
-criação**. Consulte [como rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md).
+cliente e aplica validade lógica de 48 horas desde a criação; alterações não
+renovam o prazo e carrinhos expirados não podem ser reativados. O bucket lógico
+é `carrinhos`; a implementação atual usa `amazoff_carrinhos`. Consulte [como
+rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md) e a
+[conferência do Compose e configurações-alvo locais](docs/database/ARQUITETURA_PERSISTENCIA.md#configuração-alvo-de-desenvolvimento-local).
+
+O único Compose existente é `compose.riak.yml` e configura somente Riak. MongoDB
+e Cassandra ainda não têm serviços Compose. As portas-alvo e validações
+pendentes estão documentadas na arquitetura de persistência.
