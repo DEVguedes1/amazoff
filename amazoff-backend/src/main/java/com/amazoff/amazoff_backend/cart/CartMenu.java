@@ -30,7 +30,7 @@ public class CartMenu implements CommandLineRunner {
                 String option = input.nextLine().trim();
                 if ("0".equals(option)) return;
                 try {
-                    var current = service.find(client);
+                    var current = service.buscar(client);
                     switch (option) {
                         case "1" -> {
                             System.out.println("Expira em: " + current.expiraEm());
@@ -72,7 +72,7 @@ public class CartMenu implements CommandLineRunner {
             if (existing == null) lines.add(line);
             else lines.set(lines.indexOf(existing), line);
         }
-        service.replace(client, new CartService.Update(current.id(), current.versao(), lines));
+        service.substituir(client, new CartService.Update(current.id(), current.versao(), lines));
         System.out.println("Carrinho atualizado.");
     }
 

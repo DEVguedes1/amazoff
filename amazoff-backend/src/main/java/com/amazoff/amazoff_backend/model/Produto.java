@@ -40,6 +40,21 @@ public class Produto {
         this.criadoEm = Instant.now();
     }
 
+    public Produto(String id, String nome, String descricao, BigDecimal preco,
+                   String categoria, String marca, String imagem, int estoque,
+                   long quantidadeVendida, Instant criadoEm) {
+        this.id = id;
+        this.nome = nome;
+        this.descricao = descricao;
+        this.preco = preco;
+        this.categoria = categoria;
+        this.marca = marca;
+        this.imagem = imagem;
+        this.estoque = estoque;
+        this.quantidadeVendida = quantidadeVendida;
+        this.criadoEm = criadoEm;
+    }
+
     public String getId() { return id; }
 
     public String getNome() { return nome; }

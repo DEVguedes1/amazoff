@@ -1,5 +1,5 @@
 # API e comunicação entre entregas
 
-As transcrições oficiais disponíveis não exigem uma API HTTP para Tecnologias Web nem para Banco de Dados II: Web armazena dados em arrays/objetos JavaScript; BD II requer aplicação Java/Gradle com interface de terminal. Portanto, endpoints REST descritos em artefatos anteriores são proposta histórica, não contrato aprovado.
+O backend atual expõe API HTTP sob `/api` para produtos, clientes, avaliações, carrinhos, eventos e métricas. O frontend encaminha essas rotas para o backend Java. A presença desses endpoints não substitui os requisitos acadêmicos de CLI ou armazenamento definidos pelas disciplinas.
 
-Se a equipe decidir integrar entregas via API em etapa futura, definir contrato, autenticação, formatos e critérios em nova decisão. Essa integração não pode remover os critérios originais de armazenamento em memória da entrega Web nem os menus de terminal exigidos pela entrega BD. Ver [especificação integrada](../specification/README.md).
+Os contratos atuais estão definidos nos Controllers Java e em `frontend/js/api.js`; não há autenticação por token ou autorização de usuário. Consulte [especificação integrada](../specification/README.md) para os requisitos acadêmicos independentes da API.

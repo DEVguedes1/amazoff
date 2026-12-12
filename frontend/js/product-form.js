@@ -426,7 +426,7 @@
     }
 
     // Valida os dados do formulário no submit, cria ou atualiza o produto na store e atualiza a tela.
-    function handleSubmit(event) {
+    async function handleSubmit(event) {
         if (event && typeof event.preventDefault === 'function') {
             event.preventDefault();
         }
@@ -460,13 +460,13 @@
                     setFormFeedback('Atualização de produto indisponível.');
                     return false;
                 }
-                savedProduct = namespace.store.update(targetEditId, validation.values);
+                savedProduct = await namespace.store.update(targetEditId, validation.values);
             } else {
                 if (typeof namespace.store.create !== 'function') {
                     setFormFeedback('Serviço de armazenamento indisponível.');
                     return false;
                 }
-                savedProduct = namespace.store.create(validation.values);
+                savedProduct = await namespace.store.create(validation.values);
             }
         } catch (err) {
             setFormFeedback(err && err.message ? err.message : 'Não foi possível salvar o produto.');

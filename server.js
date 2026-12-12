@@ -91,12 +91,12 @@ function proxyCart(request, response, pathname) {
 }
 
 async function handleRequest(request, response, realFrontendDirectory) {
-    if (/^\/api\/carrinhos\/[A-Za-z0-9_-]{1,80}$/.test(request.url || '') && ['GET', 'PUT'].includes(request.method)) {
+    if (/^\/api\/[A-Za-z0-9_/?=&%.-]+$/.test(request.url || '') && ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
         proxyCart(request, response, request.url);
         return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-        sendText(response, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
+        sendText(response, 405, 'Method not allowed', { Allow: 'GET, HEAD, POST, PUT, PATCH, DELETE' });
         return;
     }
 

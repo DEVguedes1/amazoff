@@ -35,7 +35,7 @@ O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2
 
 ## Servidor local do frontend
 
-O arquivo `server.js` serve o frontend e encaminha as requisições de carrinho para o backend Java, usando apenas módulos nativos do Node.js:
+O arquivo `server.js` serve o frontend e encaminha as requisições `/api/*` para o backend Java, usando apenas módulos nativos do Node.js:
 
 ```sh
 node server.js

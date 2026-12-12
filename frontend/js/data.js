@@ -70,17 +70,19 @@
 
     function setProducts(rows) {
         if (!Array.isArray(rows) || rows.some(function (item) {
-            return !item || !Number.isInteger(Number(item.id)) || !item.nome || !item.categoria;
+            return !item || (typeof item.id !== 'string' && !Number.isInteger(Number(item.id))) || !String(item.id).trim() || !item.nome || !item.categoria;
         })) {
             throw new Error('O arquivo products-data.json possui produtos inválidos.');
         }
-        const ids = new Set(rows.map(function (item) { return Number(item.id); }));
+        const ids = new Set(rows.map(function (item) { return String(item.id); }));
         if (ids.size !== rows.length) throw new Error('O arquivo products-data.json contém IDs duplicados.');
         const storeIds = new Set(INITIAL_STORES.map(function (store) { return store.id; }));
-        if (rows.some(function (item) { return !item.storeId || !storeIds.has(item.storeId); })) {
-            throw new Error('Todos os produtos mockados devem apontar para uma loja inicial válida.');
-        }
-        products = rows.map(cloneProduct);
+        products = rows.map(function (item) {
+            const product = cloneProduct(item);
+            product.id = typeof item.id === 'string' ? item.id : Number(item.id);
+            if (!product.storeId || !storeIds.has(product.storeId)) product.storeId = 'store-legacy';
+            return product;
+        });
     }
 
     function validateFallbackProducts(rows) {
@@ -295,12 +297,32 @@
         target.prepend(message);
     }
 
+    async function loadBackendCatalog() {
+        updateCatalogStatus('loading', 'Carregando produtos do AmazOFF…');
+        const api = namespace.api;
+        if (!api || !api.produtos) throw new Error('Serviço HTTP do backend indisponível.');
+        try {
+            const rows = await api.produtos.listar();
+            if (!Array.isArray(rows)) throw new Error('O backend não retornou uma lista de produtos.');
+            setProducts(rows.map(function (row) { return Object.assign({}, row, { reviews: [], storeId: row.storeId || 'store-legacy' }); }));
+            catalogSource = 'backend';
+            updateCatalogStatus('ready', products.length ? products.length + ' produtos carregados do backend.' : 'Nenhum produto cadastrado.');
+            return namespace.data;
+        } catch (error) {
+            setProducts([]);
+            catalogSource = 'backend-error';
+            updateCatalogStatus('error', error.message || 'Não foi possível carregar o catálogo do backend.');
+            throw error;
+        }
+    }
+
     namespace.data = {
         get INITIAL_PRODUCTS() { return products; },
         cloneInitialProducts: function () { return products.map(cloneProduct); },
         cloneFallbackProducts: function () { return fallbackProducts.map(cloneProduct); },
         get catalogSource() { return catalogSource; },
-        isDummyJsonCatalogActive: function () { return catalogSource.indexOf('dummyjson') === 0; },
+        isDummyJsonCatalogActive: function () { return false; },
+        isBackendCatalogActive: function () { return catalogSource === 'backend'; },
         isLegacySeedProduct: function (product) {
             if (!product || product.origem === 'dummyjson') return false;
             return seedProducts.some(function (seed) {
@@ -319,7 +341,7 @@
         const source = document.currentScript && document.currentScript.src
             ? new URL('products-data.json', document.currentScript.src).href
             : 'js/products-data.json';
-        namespace.dataReady = loadBrowserCatalog(source);
+        namespace.dataReady = loadBackendCatalog();
     }
 
     namespace.showDataError = showLoadError;

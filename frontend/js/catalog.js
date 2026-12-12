@@ -412,9 +412,9 @@
     }
 
     // Recarrega os dados da sessão ao retornar à vitrine pelo histórico do navegador (bfcache).
-    function refreshFromSession() {
+    async function refreshFromSession() {
         if (namespace.store && typeof namespace.store.reload === 'function') {
-            namespace.store.reload();
+            await namespace.store.reload();
         }
         populateCategories();
         render();

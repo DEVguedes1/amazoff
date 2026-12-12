@@ -5,6 +5,7 @@
     const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
     const user = () => {
         const session = read(keys.user, null); if (!session) return null;
+        if (session.email && session.nome) return session;
         const users = read(keys.users, []);
         return (Array.isArray(users) && users.find(person => String(person.id) === String(session.id))) || session;
     };
@@ -57,7 +58,7 @@
 
     function rowsOf(snapshot) {
         return snapshot.itens.map(item => ({
-            id: Number(item.produtoId),
+            id: String(item.produtoId),
             quantidade: item.quantidade,
             selected: item.selecionado
         }));
@@ -141,15 +142,6 @@
     const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
     const MAX_STORED_PHOTO_BYTES = 320 * 1024;
     const acceptedPhotoTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    async function digest(value) {
-        if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-            const bytes = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-            return Array.from(new Uint8Array(bytes)).map(n => n.toString(16).padStart(2, '0')).join('');
-        }
-        let hash = 2166136261;
-        for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 16777619); }
-        return 'fallback:' + (hash >>> 0).toString(16);
-    }
     function setFeedback(element, message, type) {
         if (!element) return;
         element.textContent = message || '';
@@ -223,8 +215,13 @@
         return wrapper;
     }
     function ensureUserStores() {
-        const users = read(keys.users, []);
+        let users = read(keys.users, []);
         if (!Array.isArray(users)) return;
+        const currentBefore = user();
+        if (currentBefore && !users.some(person => String(person.id) === String(currentBefore.id))) {
+            users = users.concat([{ id: currentBefore.id, nome: currentBefore.nome, email: currentBefore.email, foto: currentBefore.foto || '' }]);
+            write(keys.users, users);
+        }
         users.forEach(person => window.AmazOFF.store.ensureUserStore(person.id));
         const current = user();
         if (current) {
@@ -259,33 +256,28 @@
             dialog.querySelector('[data-auth-switch]').addEventListener('click', () => openAuth(dialog.dataset.mode === 'login' ? 'register' : 'login'));
             dialog.querySelector('form').addEventListener('submit', async e => {
                 e.preventDefault(); const f = new FormData(e.currentTarget); const feedback = dialog.querySelector('.form-feedback');
-                const users = read(keys.users, []); const email = String(f.get('email')).trim().toLowerCase();
+                const email = String(f.get('email')).trim().toLowerCase();
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setFeedback(feedback, 'Informe um e-mail válido.', 'error'); return; }
                 const password = String(f.get('senha') || '');
                 if (!password || password.length < 6) { setFeedback(feedback, 'A senha deve ter pelo menos 6 caracteres.', 'error'); return; }
                 if (dialog.dataset.mode === 'register') {
                     if (!String(f.get('nome')).trim()) { setFeedback(feedback, 'Informe seu nome completo.', 'error'); return; }
-                    if (users.some(x => x.email === email)) { setFeedback(feedback, 'Este e-mail já está cadastrado.', 'error'); return; }
                     if (password !== f.get('confirmacao')) { setFeedback(feedback, 'As senhas não conferem.', 'error'); return; }
-                    let userId = Date.now(); while (users.some(person => String(person.id) === String(userId))) userId++;
-                    const newUser = { id: userId, nome: String(f.get('nome')).trim(), email, foto: String(f.get('foto') || ''), criadoEm: new Date().toISOString(), senhaHash: await digest(password) };
-                    users.push(newUser); write(keys.users, users);
-                    let shop;
-                    try { shop = window.AmazOFF.store.ensureUserStore(newUser.id); }
-                    catch (error) { users.pop(); write(keys.users, users); setFeedback(feedback, error.message, 'error'); return; }
-                    newUser.storeId = shop.id;
+                    let newUser;
+                    try { newUser = await window.AmazOFF.api.clientes.cadastrar({ nome: String(f.get('nome')).trim(), email, senha: password, foto: String(f.get('foto') || '') }); }
+                    catch (error) { setFeedback(feedback, error.message || 'Não foi possível criar sua conta.', 'error'); return; }
                     setFeedback(feedback, 'Conta e loja criadas. Faça login para continuar.', 'success'); dialog.dataset.mode = 'login'; setAuthMode(dialog, 'login', true); return;
                 }
-                const passwordHash = await digest(f.get('senha'));
-                const found = users.find(x => x.email === email && x.senhaHash === passwordHash);
-                if (!found) { setFeedback(feedback, 'E-mail ou senha inválidos.', 'error'); return; }
+                let found;
+                try { found = await window.AmazOFF.api.clientes.autenticar({ email, senha: password }); }
+                catch (error) { setFeedback(feedback, error.message || 'E-mail ou senha inválidos.', 'error'); return; }
                 try {
                     await adoptGuestCart(found.id);
                 } catch (error) {
                     setFeedback(feedback, 'Entre novamente para tentar sincronizar o carrinho: ' + error.message, 'error');
                     return;
                 }
-                write(keys.user, { id: found.id }); ensureUserStores(); dialog.close(); refreshHeader(); renderPage();
+                write(keys.user, found); ensureUserStores(); dialog.close(); refreshHeader(); renderPage();
                 if (document.body.dataset.page !== 'cart') reloadCartPage();
                 if (document.body.dataset.page === 'management') window.location.reload();
             });
@@ -319,6 +311,8 @@
             cart.push({ id: product.id, quantidade: amount, selected: true });
         }
         await saveCart(cart);
+        const metric = await window.AmazOFF.api.metricas.registrar({ produtoId: String(product.id), tipo: 'ADICAO', quantidadeUnidades: amount });
+        if (!metric.persistido) window.AmazOFF.metricasPendentes = true;
         refreshHeader();
         return '';
     }
@@ -364,7 +358,7 @@
                 return;
             }
             if (event.target.closest('[data-confirm-add-cart]')) {
-                const productId = Number(dialog.dataset.productId);
+                const productId = String(dialog.dataset.productId);
                 const input = dialog.querySelector('[data-add-cart-quantity]');
                 if (cartBusy) return;
                 cartBusy = true;
@@ -386,7 +380,9 @@
                 toast.id = 'cart-feedback-toast';
                 toast.className = 'cart-feedback-toast';
                 toast.setAttribute('role', 'status');
-                toast.textContent = 'Adicionado ao carrinho';
+                toast.textContent = window.AmazOFF.metricasPendentes
+                    ? 'Carrinho salvo; sincronização de métricas pendente.'
+                    : 'Adicionado ao carrinho';
                 toast.hidden = false;
                 clearTimeout(toast._timer);
                 toast._timer = setTimeout(() => { toast.hidden = true; }, 1300);
@@ -481,12 +477,26 @@
         root.innerHTML = '<section class="surface-card account-section"><p class="eyebrow">PREFERÊNCIAS</p><h1>Configurações da conta</h1><form id="settings-form" class="account-form"><label>Nome completo<input name="nome" required value="' + escapeAttr(current.nome) + '"></label><label>E-mail<input name="email" type="email" required value="' + escapeAttr(current.email) + '"></label><div><span class="photo-picker__label">Foto de perfil</span><div id="settings-photo-picker"></div></div><hr><h2>Minha loja</h2><label>Nome da loja<input name="storeName" required value="' + escapeAttr(shop ? shop.nome : '') + '"></label><label>Descrição da loja<textarea name="storeDescription" rows="3">' + escapeHtml(shop ? shop.descricao : '') + '</textarea></label><p><a href="loja.html?id=' + encodeURIComponent(shop ? shop.id : '') + '">Visualizar loja pública</a></p><hr><label>Senha atual<input name="senhaAtual" type="password"></label><label>Nova senha<input name="senhaNova" type="password" minlength="6"></label><p class="form-feedback" role="status"></p><button class="btn btn--buy">Salvar alterações</button></form></section>';
         root.querySelector('#settings-photo-picker').append(createPhotoPicker(current.foto || '', initials(current.nome)));
         root.querySelector('form').addEventListener('submit', async e => {
-            e.preventDefault(); const f = new FormData(e.currentTarget); const users = read(keys.users, []); const found = users.find(x => x.id === current.id); const email = String(f.get('email')).trim().toLowerCase(); const feedback = root.querySelector('.form-feedback');
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setFeedback(feedback, 'Informe um e-mail válido.', 'error'); return; } if (users.some(x => x.id !== current.id && x.email === email)) { setFeedback(feedback, 'Este e-mail já está em uso.', 'error'); return; }
-            if (f.get('senhaNova')) { if (!f.get('senhaAtual') || found.senhaHash !== await digest(f.get('senhaAtual'))) { setFeedback(feedback, 'A senha atual não confere.', 'error'); return; } if (String(f.get('senhaNova')).length < 6) { setFeedback(feedback, 'A nova senha deve ter pelo menos 6 caracteres.', 'error'); return; } found.senhaHash = await digest(f.get('senhaNova')); }
-            try { window.AmazOFF.store.updateOwnStore({ nome: String(f.get('storeName')).trim(), descricao: String(f.get('storeDescription') || '').trim() }); }
-            catch (error) { setFeedback(feedback, error.message, 'error'); return; }
-            found.nome = String(f.get('nome')).trim(); found.email = email; found.foto = String(f.get('foto') || ''); found.storeId = current.storeId; write(keys.users, users); write(keys.user, { id: found.id }); setFeedback(feedback, 'Alterações salvas.', 'success'); refreshHeader();
+            e.preventDefault(); const f = new FormData(e.currentTarget); const email = String(f.get('email')).trim().toLowerCase(); const feedback = root.querySelector('.form-feedback');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setFeedback(feedback, 'Informe um e-mail válido.', 'error'); return; }
+            const nextPassword = String(f.get('senhaNova') || '');
+            if (nextPassword && (!f.get('senhaAtual') || nextPassword.length < 6)) { setFeedback(feedback, 'Informe a senha atual e uma nova senha com pelo menos 6 caracteres.', 'error'); return; }
+            if (nextPassword) {
+                try { await window.AmazOFF.api.clientes.autenticar({ email: current.email, senha: String(f.get('senhaAtual')) }); }
+                catch (_) { setFeedback(feedback, 'A senha atual não confere.', 'error'); return; }
+            }
+            let updated;
+            try {
+                updated = await window.AmazOFF.api.clientes.atualizar(current.id, {
+                    nome: String(f.get('nome')).trim(), email, senha: nextPassword || null,
+                    foto: String(f.get('foto') || ''), enderecos: current.enderecos || []
+                });
+                window.AmazOFF.store.updateOwnStore({ nome: String(f.get('storeName')).trim(), descricao: String(f.get('storeDescription') || '').trim() });
+            } catch (error) { setFeedback(feedback, error.message || 'Não foi possível salvar as alterações.', 'error'); return; }
+            updated.storeId = current.storeId; write(keys.user, updated);
+            const users = read(keys.users, []); const local = users.find(person => String(person.id) === String(current.id));
+            if (local) { local.nome = updated.nome; local.email = updated.email; local.foto = updated.foto; write(keys.users, users); }
+            setFeedback(feedback, 'Alterações salvas.', 'success'); refreshHeader();
         });
     }
     function renderStore(root) {
@@ -524,9 +534,19 @@
             if (cartBusy) return;
             cartBusy = true;
             try {
+                const before = new Map(cart.map(row => [String(row.id), row]));
+                const after = new Set(rows.map(row => String(row.id)));
                 await saveCart(rows);
+                let metricaPendente = false;
+                for (const [removedId, removedRow] of before) {
+                    if (!after.has(removedId)) {
+                        const result = await window.AmazOFF.api.metricas.registrar({ produtoId: removedId, tipo: 'REMOCAO', quantidadeUnidades: removedRow.quantidade });
+                        metricaPendente = metricaPendente || !result.persistido;
+                    }
+                }
                 refreshHeader();
                 renderCart(root, rowsOf(cartSnapshot));
+                if (metricaPendente) root.querySelector('#cart-feedback').textContent = 'Carrinho salvo; uma métrica aguarda sincronização.';
             } catch (error) {
                 await reloadCartPage();
                 const feedback = root.querySelector('#cart-feedback');
@@ -595,18 +615,18 @@
         items.addEventListener('change', event => {
             const checkbox = event.target.closest('[data-cart-select]');
             if (!checkbox) return;
-            saveAndRender(cart.map(row => row.id === Number(checkbox.dataset.cartSelect)
+            saveAndRender(cart.map(row => String(row.id) === String(checkbox.dataset.cartSelect)
                 ? { ...row, selected: checkbox.checked } : row));
         });
         items.addEventListener('click', event => {
             const removeButton = event.target.closest('[data-remove]');
             if (removeButton) {
-                saveAndRender(cart.filter(row => row.id !== Number(removeButton.dataset.remove)));
+                saveAndRender(cart.filter(row => String(row.id) !== String(removeButton.dataset.remove)));
                 return;
             }
             const quantityButton = event.target.closest('[data-quantity-step]');
             if (!quantityButton) return;
-            const id = Number(quantityButton.dataset.productId);
+            const id = String(quantityButton.dataset.productId);
             const row = cart.find(item => item.id === id);
             const product = window.AmazOFF.store.getById(id);
             if (!row || !product) return;
@@ -636,7 +656,7 @@
 
             cartBusy = true;
             try {
-                window.AmazOFF.store.reload();
+                await window.AmazOFF.store.reload();
                 selectedCart.forEach(row => {
                     const product = window.AmazOFF.store.getById(row.id);
                     if (!product || !Number.isInteger(Number(row.quantidade)) || Number(row.quantidade) < 1 || Number(row.quantidade) > product.estoque) {
@@ -648,7 +668,7 @@
                 await saveCart(remaining);
                 let purchased;
                 try {
-                    purchased = window.AmazOFF.store.purchase(selectedCart);
+                    purchased = await window.AmazOFF.store.purchase(selectedCart);
                 } catch (error) {
                     await saveCart(cart);
                     throw error;
@@ -678,6 +698,7 @@
     function escapeAttr(value) { return escapeHtml(value); }
     function init() {
         ensureUserStores();
+        window.AmazOFF.api.metricas.enviarPendentes();
         document.addEventListener('click', e => {
             if (e.target.closest('[data-account-login]')) { openAuth('login'); return; }
             if (!e.target.closest('#account-slot')) document.querySelectorAll('.account-menu').forEach(m => m.hidden = true);

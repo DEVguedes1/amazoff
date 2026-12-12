@@ -129,6 +129,11 @@
         return numeric;
     }
 
+    function normalizeProductId(id) {
+        if (id === undefined || id === null || String(id).trim() === '') return null;
+        return String(id).trim();
+    }
+
     /**
      * Store em memória com espelhamento persistente para manter estado entre páginas e recarregamentos.
      */
@@ -136,6 +141,7 @@
         constructor(options) {
             const config = options || {};
             const hasCustomProducts = Array.isArray(config.initialProducts);
+            this._backend = !hasCustomProducts && typeof dataModule.isBackendCatalogActive === 'function' && dataModule.isBackendCatalogActive();
             this._storage = Object.prototype.hasOwnProperty.call(config, 'storage')
                 ? config.storage
                 : (hasCustomProducts ? null : getDefaultStorage());
@@ -146,11 +152,11 @@
             if (hasCustomProducts) {
                 source = config.initialProducts;
             } else {
-                const stored = this._loadFromStorage();
+                const stored = this._backend ? null : this._loadFromStorage();
                 const initialProducts = dataModule.cloneInitialProducts();
-                if (!stored) {
+                if (this._backend || !stored) {
                     source = initialProducts;
-                    needsSeedSave = dataModule.isDummyJsonCatalogActive();
+                    needsSeedSave = false;
                 } else if (dataModule.isDummyJsonCatalogActive()) {
                     const storedDemoByApiId = new Map(stored.filter(function (product) {
                         return product.origem === 'dummyjson' && Number.isInteger(product.apiProductId);
@@ -261,6 +267,12 @@
 
         // Recarrega produtos e limite salvo (suporte a bfcache).
         reload() {
+            if (this._backend) {
+                return global.AmazOFF.api.produtos.listar().then(function (rows) {
+                    this._products = rows.map(function (row) { return Object.assign({}, cloneProduct(row), { storeId: row.storeId || 'store-legacy' }); });
+                    return this.getAll();
+                }.bind(this));
+            }
             const storedProducts = this._loadFromStorage();
             if (storedProducts !== null) {
                 this._products = storedProducts.map(cloneProduct);
@@ -310,6 +322,7 @@
 
         // Salva o estado atual dos produtos para manter alterações entre páginas e recarregamentos.
         _saveToStorage() {
+            if (this._backend) return;
             if (!this._storage || typeof this._storage.setItem !== 'function') {
                 return;
             }
@@ -349,6 +362,7 @@
         }
 
         _getOwnedStore() {
+            if (this._backend) return this._stores.find(function (store) { return store.id === 'store-legacy'; }) || this._stores[0];
             const current = this._getCurrentUser();
             if (!current || current.id === undefined) throw createDomainError('AUTH_REQUIRED', 'Entre na sua conta para gerenciar produtos.');
             const shop = this._stores.find(function (store) { return String(store.ownerId) === String(current.id); });
@@ -357,6 +371,7 @@
         }
 
         _ownsProduct(product) {
+            if (this._backend) return !!product;
             if (!product) return false;
             const current = this._getCurrentUser();
             if (!current) return false;
@@ -460,12 +475,12 @@
         }
 
         _findProductById(id) {
-            const numericId = parsePositiveId(id);
-            if (numericId === null) {
+            const productId = normalizeProductId(id);
+            if (productId === null) {
                 return null;
             }
             return this._products.find(function (product) {
-                return product.id === numericId;
+                return String(product.id) === productId;
             }) || null;
         }
 
@@ -519,6 +534,13 @@
             return product.reviews.map(cloneReview);
         }
 
+        setReviews(productId, reviews) {
+            const product = this._findProductById(productId);
+            if (!product) return false;
+            product.reviews = Array.isArray(reviews) ? reviews.map(cloneReview) : [];
+            return true;
+        }
+
         getAverageRating(productId) {
             const product = this._findProductById(productId);
             if (!product) {
@@ -561,6 +583,11 @@
                 criadoEm: new Date().toISOString()
             };
 
+            if (this._backend) {
+                return global.AmazOFF.api.avaliacoes.cadastrar({ produtoId: String(product.id), nota: newReview.nota, comentario: newReview.comentario })
+                    .then(function (saved) { product.reviews.push(saved); return cloneReview(saved); });
+            }
+
             product.reviews.push(newReview);
             this._saveToStorage();
             return cloneReview(newReview);
@@ -568,17 +595,23 @@
 
         // Remove um produto existente pelo código único (id), retornando false se não encontrado.
         remove(id) {
-            const numericId = parsePositiveId(id);
-            if (numericId === null) {
+            const productId = normalizeProductId(id);
+            if (productId === null) {
                 return false;
             }
             const index = this._products.findIndex(function (product) {
-                return product.id === numericId;
+                return String(product.id) === productId;
             });
             if (index === -1) {
                 return false;
             }
             if (!this._ownsProduct(this._products[index])) return false;
+            if (this._backend) {
+                return global.AmazOFF.api.produtos.remover(productId).then(function () {
+                    this._products.splice(index, 1);
+                    return true;
+                }.bind(this));
+            }
             this._products.splice(index, 1);
             this._saveToStorage();
             return true;
@@ -630,6 +663,18 @@
                 reviews: []
             };
 
+            if (this._backend) {
+                return global.AmazOFF.api.produtos.cadastrar({
+                    nome: nome, descricao: descricao, preco: preco, categoria: categoria,
+                    marca: marca, imagem: imagem, estoque: estoque
+                }).then(function (saved) {
+                    saved.storeId = ownerStore.id;
+                    saved.reviews = [];
+                    this._products.push(saved);
+                    return cloneProduct(saved);
+                }.bind(this));
+            }
+
             this._products.push(newProduct);
             this._saveToStorage();
             return cloneProduct(newProduct);
@@ -637,12 +682,12 @@
 
         // Atualiza os dados editáveis de um produto existente mantendo o código (id) imutável.
         update(id, patch) {
-            const numericId = parsePositiveId(id);
-            if (numericId === null) {
+            const productId = normalizeProductId(id);
+            if (productId === null) {
                 throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização.');
             }
             const index = this._products.findIndex(function (product) {
-                return product.id === numericId;
+                return String(product.id) === productId;
             });
             if (index === -1) {
                 throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização.');
@@ -651,10 +696,10 @@
                 throw createDomainError('VALIDATION_ERROR', 'Campos de atualização inválidos.');
             }
 
-            const current = this._requireOwnedProduct(numericId);
+            const current = this._requireOwnedProduct(productId);
 
             // RN-03: id do produto é imutável após o cadastro.
-            if (patch.id !== undefined && patch.id !== null && patch.id !== '' && Number(patch.id) !== current.id) {
+            if (patch.id !== undefined && patch.id !== null && patch.id !== '' && String(patch.id).replace(/^#/, '') !== String(current.id)) {
                 throw createDomainError('IMMUTABLE_ID', 'O código (id) do produto é imutável após o cadastro.');
             }
 
@@ -682,6 +727,18 @@
                 updated.imagem = typeof patch.imagem === 'string' ? patch.imagem.trim() : '';
             }
 
+            if (this._backend) {
+                return global.AmazOFF.api.produtos.atualizar(productId, {
+                    nome: updated.nome, descricao: updated.descricao, preco: updated.preco,
+                    categoria: updated.categoria, marca: updated.marca, imagem: updated.imagem,
+                    estoque: updated.estoque
+                }).then(function (saved) {
+                    saved.storeId = current.storeId;
+                    saved.reviews = current.reviews || [];
+                    this._products[index] = saved;
+                    return cloneProduct(saved);
+                }.bind(this));
+            }
             this._products[index] = updated;
             this._saveToStorage();
             return cloneProduct(updated);
@@ -689,19 +746,27 @@
 
         // Atualiza apenas a quantidade em estoque de um produto existente validando inteiro >= 0.
         updateStock(id, quantidade) {
-            const numericId = parsePositiveId(id);
-            if (numericId === null) {
+            const productId = normalizeProductId(id);
+            if (productId === null) {
                 throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização de estoque.');
             }
             const index = this._products.findIndex(function (product) {
-                return product.id === numericId;
+                return String(product.id) === productId;
             });
             if (index === -1) {
                 throw createDomainError('NOT_FOUND', 'Produto não encontrado para atualização de estoque.');
             }
-            this._requireOwnedProduct(numericId);
+            this._requireOwnedProduct(productId);
 
             const validStock = parseValidStock(quantidade);
+            if (this._backend) {
+                return global.AmazOFF.api.produtos.definirEstoque(productId, validStock).then(function (saved) {
+                    saved.storeId = this._products[index].storeId;
+                    saved.reviews = this._products[index].reviews || [];
+                    this._products[index] = saved;
+                    return cloneProduct(saved);
+                }.bind(this));
+            }
             this._products[index].estoque = validStock;
             this._saveToStorage();
             return cloneProduct(this._products[index]);
@@ -711,7 +776,7 @@
             if (!Array.isArray(items) || !items.length) throw createDomainError('VALIDATION_ERROR', 'O carrinho está vazio.');
             const grouped = new Map();
             items.forEach((item) => {
-                const id = parsePositiveId(item && item.id);
+                const id = normalizeProductId(item && item.id);
                 const quantity = parseValidStock(item && item.quantidade);
                 if (id === null || quantity < 1) throw createDomainError('VALIDATION_ERROR', 'Item ou quantidade inválida no carrinho.');
                 grouped.set(id, (grouped.get(id) || 0) + quantity);
@@ -723,6 +788,20 @@
                 }
                 return { product: product, quantity: quantity };
             });
+            if (this._backend) {
+                return checked.reduce(function (promise, item) {
+                    return promise.then(function (results) {
+                        return global.AmazOFF.api.produtos.vender(String(item.product.id), item.quantity).then(function (saved) {
+                            saved.storeId = item.product.storeId;
+                            saved.reviews = item.product.reviews || [];
+                            const index = this._products.findIndex(function (product) { return String(product.id) === String(saved.id); });
+                            if (index >= 0) this._products[index] = saved;
+                            results.push({ id: saved.id, nome: saved.nome, preco: saved.preco, quantidade: item.quantity, storeId: saved.storeId });
+                            return results;
+                        }.bind(this));
+                    }.bind(this));
+                }.bind(this), Promise.resolve([]));
+            }
             checked.forEach(function (item) {
                 item.product.estoque -= item.quantity;
                 item.product.quantidadeVendida = (item.product.quantidadeVendida || 0) + item.quantity;

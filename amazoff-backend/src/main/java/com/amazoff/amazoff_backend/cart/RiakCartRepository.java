@@ -17,60 +17,60 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
 @Repository
 public class RiakCartRepository {
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private final JsonMapper json;
-    private final String keys;
+    private final HttpClient clienteHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final JsonMapper mapeadorJson;
+    private final String caminhoChaves;
     private final int r;
     private final int w;
 
-    public RiakCartRepository(JsonMapper json, @Value("${amazoff.riak.url}") String url,
+    public RiakCartRepository(JsonMapper mapeadorJson, @Value("${amazoff.riak.url}") String url,
                               @Value("${amazoff.riak.r}") int r, @Value("${amazoff.riak.w}") int w) {
-        this.json = json;
-        this.keys = url.replaceFirst("/+$", "") + "/buckets/amazoff_carrinhos/keys/";
+        this.mapeadorJson = mapeadorJson;
+        this.caminhoChaves = url.replaceFirst("/+$", "") + "/buckets/amazoff_carrinhos/keys/";
         this.r = r;
         this.w = w;
     }
 
-    record StoredCart(Carrinho cart, String vectorClock) {}
+    record StoredCart(Carrinho carrinho, String relogioVetorial) {}
 
-    StoredCart find(String clienteId) {
-        var response = send(request(clienteId, "?r=" + r + "&notfound_ok=false&basic_quorum=true").GET().build());
-        if (response.statusCode() == 404) return new StoredCart(null, null);
-        requireStatus(response, 200);
-        String vectorClock = response.headers().firstValue("X-Riak-Vclock")
+    StoredCart buscar(String clienteId) {
+        var resposta = enviar(criarRequisicao(clienteId, "?r=" + r + "&notfound_ok=false&basic_quorum=true").GET().build());
+        if (resposta.statusCode() == 404) return new StoredCart(null, null);
+        exigirEstado(resposta, 200);
+        String relogioVetorial = resposta.headers().firstValue("X-Riak-Vclock")
                 .orElseThrow(() -> new ResponseStatusException(SERVICE_UNAVAILABLE, "Riak retornou um carrinho sem relógio vetorial."));
-        return new StoredCart(json.readValue(response.body(), Carrinho.class), vectorClock);
+        return new StoredCart(mapeadorJson.readValue(resposta.body(), Carrinho.class), relogioVetorial);
     }
 
-    void save(Carrinho cart, String vectorClock) {
-        var request = request(cart.getClienteId(), "?w=" + w + "&dw=" + w)
+    void salvar(Carrinho carrinho, String relogioVetorial) {
+        var requisicao = criarRequisicao(carrinho.getClienteId(), "?w=" + w + "&dw=" + w)
                 .header("Content-Type", "application/json");
-        if (vectorClock != null) request.header("X-Riak-Vclock", vectorClock);
-        requireStatus(send(request.PUT(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(cart))).build()), 204);
+        if (relogioVetorial != null) requisicao.header("X-Riak-Vclock", relogioVetorial);
+        exigirEstado(enviar(requisicao.PUT(HttpRequest.BodyPublishers.ofString(mapeadorJson.writeValueAsString(carrinho))).build()), 204);
     }
 
-    private HttpRequest.Builder request(String key, String query) {
-        return HttpRequest.newBuilder(URI.create(keys + key + query)).timeout(Duration.ofSeconds(4));
+    private HttpRequest.Builder criarRequisicao(String chave, String consulta) {
+        return HttpRequest.newBuilder(URI.create(caminhoChaves + chave + consulta)).timeout(Duration.ofSeconds(4));
     }
 
-    private HttpResponse<String> send(HttpRequest request) {
+    private HttpResponse<String> enviar(HttpRequest requisicao) {
         try {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (InterruptedException exception) {
+            return clienteHttp.send(requisicao, HttpResponse.BodyHandlers.ofString());
+        } catch (InterruptedException excecao) {
             Thread.currentThread().interrupt();
-            throw unavailable(exception);
-        } catch (IOException exception) {
-            throw unavailable(exception);
+            throw indisponivel(excecao);
+        } catch (IOException excecao) {
+            throw indisponivel(excecao);
         }
     }
 
-    private void requireStatus(HttpResponse<String> response, int expected) {
-        if (response.statusCode() != expected) {
-            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Resposta inesperada do Riak: HTTP " + response.statusCode());
+    private void exigirEstado(HttpResponse<String> resposta, int esperado) {
+        if (resposta.statusCode() != esperado) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Resposta inesperada do Riak: HTTP " + resposta.statusCode());
         }
     }
 
-    private ResponseStatusException unavailable(Exception cause) {
-        return new ResponseStatusException(SERVICE_UNAVAILABLE, "Riak indisponível.", cause);
+    private ResponseStatusException indisponivel(Exception causa) {
+        return new ResponseStatusException(SERVICE_UNAVAILABLE, "Riak indisponível.", causa);
     }
 }
