@@ -27,6 +27,7 @@ public class Review {
     }
 
     public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
 
     public String getProdutoId() { return produtoId; }
     public void setProdutoId(String produtoId) {
@@ -42,4 +43,5 @@ public class Review {
     }
 
     public Instant getCriadoEm() { return criadoEm; }
+    public void setCriadoEm(Instant criadoEm) { this.criadoEm = Objects.requireNonNull(criadoEm); }
 }

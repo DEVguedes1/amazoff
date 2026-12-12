@@ -20,8 +20,8 @@ bash gradlew bootRun
 node server.js
 ```
 
-Abra `http://127.0.0.1:3000`. O servidor Node encaminha apenas o endpoint
-de carrinho ao backend Java (`http://127.0.0.1:8080`).
+Abra `http://127.0.0.1:3000`. O servidor Node encaminha as rotas `/api/*`
+ao backend Java (`http://127.0.0.1:8080`).
 `RIAK_URL`, `RIAK_R`, `RIAK_W` e `AMAZOFF_BACKEND_URL` permitem ajustar os
 endereços e quóruns. O Compose usa um nó, com N=R=W=DW=1.
 

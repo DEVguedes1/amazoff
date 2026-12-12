@@ -38,6 +38,7 @@ public class EventoMetricaProduto {
     }
 
     public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
 
     public String getOperacaoId() { return operacaoId; }
     public void setOperacaoId(String operacaoId) {

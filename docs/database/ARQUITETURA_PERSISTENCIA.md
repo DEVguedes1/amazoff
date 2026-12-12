@@ -47,14 +47,14 @@ MongoDB e Cassandra não estão configurados neste Compose nem em outro arquivo 
 | Área | Estado observado no código |
 |---|---|
 | Plataforma | `amazoff-backend` usa toolchain Java 21, Gradle, Spring Boot 4.2.0 e starters WebMVC, Validation, Actuator e MongoDB. |
-| MongoDB | Há dependência Gradle, mas não foram encontrados URI/configuração de banco, `@Document`, `MongoRepository`, `MongoTemplate`, índices ou operações Mongo. |
+| MongoDB | Configuração própria com driver síncrono; repositórios de Cliente, Produto e Avaliação usam documentos BSON. O repositório de Produto cria índice de categoria; Avaliação cria índice por `produtoId`, data e ID. |
 | Riak | `RiakCartRepository` implementa HTTP GET/PUT para `amazoff_carrinhos`; `CartService` aplica expiração lógica de 48h e versão local. |
-| Cassandra | Não há dependência, conexão, keyspace, tabela CQL ou repositório Cassandra. |
+| Cassandra | Driver Java, conexão CQL preguiçosa, criação de keyspace/tabelas e repositório para reserva idempotente de eventos, consultas e gravação/leitura de métricas. A execução contra nó ativo não foi validada nesta auditoria. |
 | Modelos | Existem `Cliente`, `Endereco`, `Produto`, `Review`, `Carrinho`, `ItemCarrinho`, `EventoMetricaProduto` e `MetricaDiariaProduto`. Modelos não comprovam persistência. |
 | Estruturas de estoque | `BuscaBinaria` e `ProdutoHashTable` são manuais; `EstoqueManager` sincroniza referências em memória, mas inicia vazio e não carrega/grava Produto no MongoDB. Não há método de atualização de estoque no manager. |
-| Entradas | `CartMenu` é o único menu de terminal encontrado; `CartController` expõe somente carrinho. Ambos reutilizam `CartService`. |
+| Entradas | `CartMenu` é o menu de terminal encontrado. A API expõe produto, cliente, avaliação, carrinho, eventos e métricas; o controller e o menu do carrinho reutilizam `CartService`. |
 
-Logo, o desenho abaixo é alvo de implementação. Hoje, a única integração real com banco no backend é o adaptador HTTP do Riak; os testes de carrinho existentes usam servidor HTTP simulado.
+O código contém integrações MongoDB, Riak e Cassandra. A suíte de Produto usa MongoDB local e o teste do carrinho usa servidor HTTP simulado. Riak e Cassandra não foram testados contra serviços ativos nesta auditoria; não se declara seu funcionamento operacional.
 
 ## 3. Mapa de agregados e limites
 
@@ -243,7 +243,7 @@ As três representações — documento MongoDB, ABB e Hash — devem refletir o
 ### 5.1 Organização e chave
 
 - Bucket lógico: `carrinhos`.
-- A implementação atual configura/usa o nome concreto `amazoff_carrinhos`; essa diferença em relação ao nome lógico precisa ser alinhada ou explicitamente mapeada durante a implementação, sem alterar a configuração existente nesta revisão documental.
+- A implementação usa o nome concreto `amazoff_carrinhos` como nome do bucket lógico `carrinhos`.
 - Uma chave por cliente: `clienteId`.
 - O valor é o agregado Carrinho com ID próprio, cliente, versão, datas, status e lista de itens.
 - Cada item guarda `produtoId` no formato UUID v7 canônico de `Produto.id`, quantidade, preço unitário capturado, nome capturado e seleção; não armazena Produto inteiro.
@@ -405,11 +405,11 @@ Erros de dependência devem ser distintos de entidade inexistente. Indisponibili
 
 | Componente | Já existe | Ainda necessário |
 |---|---|---|
-| Riak | Docker Compose, configuração, repository HTTP, serviço, controller e menu do carrinho | Teste de integração com Riak real; validar comportamento de conflitos/quoruns em cluster; decidir/confirmar política distribuída |
-| MongoDB | Starter Gradle e modelos principais | Propriedades/conexão, coleções, mapeamento, repositórios, índices, CRUD, testes com banco e inicialização de índices ED |
-| Cassandra | Modelos de evento/métrica | Dependência/configuração, tabelas, repositórios independentes, consultas, agregador idempotente, tratamento de falhas e testes |
+| Riak | Docker Compose, configuração, adaptador HTTP, serviço, controller e menu do carrinho | Teste contra Riak ativo; validar expiração, conflitos, quóruns e recuperação em execução real |
+| MongoDB | Driver síncrono, configuração, coleções, mapeamentos, repositórios e serviços CRUD | Testes de integração para Cliente e Avaliação; decidir índice único de email; integrar/reconstruir ABB e Hash a partir dos Produtos persistidos |
+| Cassandra | Driver, configuração, keyspace/tabelas, repositório de eventos e métricas e reserva idempotente com LWT | Teste contra Cassandra ativo, LWT concorrente, falha entre gravações nas duas tabelas e reparo/reagregação |
 | ED | ABB, Hash encadeada, `EstoqueManager` e testes unitários | Serviço de produto persistente, carga no startup, atualização de estoque via manager, reconciliação de índices após erro e integração Mongo |
-| CLI/API | `CartMenu` e `CartController` reutilizam `CartService` | Menus e rotas dos serviços permanentes; manter todos os adaptadores chamando a mesma camada |
+| CLI/API | API de Produto, Cliente, Avaliação, Carrinho e eventos/métricas; menu e controller do carrinho reutilizam `CartService` | Definir autorização/autenticação da API e completar testes HTTP de contrato |
 | Testes | Testes unitários ED e servidor HTTP falso do Riak | Testes Mongo/Cassandra reais ou containers de integração aprovados; testes reais de Riak; falhas e reprocessamentos parciais |
 
 ## 10. Pendências de validação e implementação

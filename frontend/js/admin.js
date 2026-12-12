@@ -384,7 +384,7 @@
     }
 
     // Valida e salva a nova quantidade em estoque do produto diretamente pela tabela administrativa.
-    function handleStockSave(productId, explicitValue) {
+    async function handleStockSave(productId, explicitValue) {
         if (!namespace.store || typeof namespace.store.updateStock !== 'function') {
             setFeedback('error', 'Serviço de armazenamento indisponível.');
             return false;
@@ -406,7 +406,7 @@
 
         let updatedProduct;
         try {
-            updatedProduct = namespace.store.updateStock(productId, numericStock);
+            updatedProduct = await namespace.store.updateStock(productId, numericStock);
         } catch (err) {
             setFeedback('error', err && err.message ? err.message : 'Não foi possível atualizar o estoque.');
             return false;
@@ -566,7 +566,7 @@
     }
 
     // Executa a exclusão de um produto na store e sincroniza a vitrine e o modal de detalhes.
-    function handleDelete(productId) {
+    async function handleDelete(productId) {
         if (!namespace.store) {
             return false;
         }
@@ -586,6 +586,10 @@
         const removed = typeof namespace.store.remove === 'function'
             ? namespace.store.remove(product.id)
             : false;
+
+        if (removed && typeof removed.then === 'function') {
+            try { await removed; } catch (err) { setFeedback('error', err.message || 'Não foi possível excluir o produto.'); return false; }
+        }
 
         if (!removed) {
             setFeedback('error', 'Não foi possível excluir o produto selecionado.');
@@ -755,9 +759,9 @@
     }
 
     // Recarrega o estado salvo na sessão ao retornar à página administrativa pelo histórico (bfcache).
-    function refreshFromSession() {
+    async function refreshFromSession() {
         if (namespace.store && typeof namespace.store.reload === 'function') {
-            namespace.store.reload();
+            await namespace.store.reload();
         }
         render();
     }

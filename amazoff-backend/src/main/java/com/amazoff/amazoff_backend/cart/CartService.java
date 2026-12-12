@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
@@ -21,12 +22,12 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 @Service
 public class CartService {
     private static final Duration TTL = Duration.ofHours(48);
-    private final RiakCartRepository repository;
+    private final RiakCartRepository repositorio;
     private final Clock clock = Clock.systemUTC();
     private final List<Object> locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toList();
 
-    public CartService(RiakCartRepository repository) {
-        this.repository = repository;
+    public CartService(RiakCartRepository repositorio) {
+        this.repositorio = repositorio;
     }
 
     public record Line(String produtoId, int quantidade, BigDecimal precoUnitario,
@@ -34,70 +35,71 @@ public class CartService {
     public record Snapshot(String id, long versao, Instant expiraEm, List<Line> itens) {}
     public record Update(String id, long versao, List<Line> itens) {}
 
-    public Snapshot find(String clienteId) {
-        validateKey(clienteId);
-        return snapshot(active(repository.find(clienteId).cart(), clock.instant()));
+    public Snapshot buscar(String clienteId) {
+        validarChave(clienteId);
+        return criarResumo(ativo(repositorio.buscar(clienteId).carrinho(), clock.instant()));
     }
 
-    public Snapshot replace(String clienteId, Update update) {
-        validateKey(clienteId);
-        validateLines(update.itens());
+    public Snapshot substituir(String clienteId, Update update) {
+        validarChave(clienteId);
+        validarItens(update.itens());
         synchronized (locks.get(Math.floorMod(clienteId.hashCode(), locks.size()))) {
-            var stored = repository.find(clienteId);
-            Instant now = clock.instant();
-            Carrinho cart = active(stored.cart(), now);
-            Snapshot current = snapshot(cart);
-            if (!Objects.equals(current.id(), update.id()) || current.versao() != update.versao()) {
+            var armazenado = repositorio.buscar(clienteId);
+            Instant agora = clock.instant();
+            Carrinho carrinho = ativo(armazenado.carrinho(), agora);
+            Snapshot atual = criarResumo(carrinho);
+            if (!Objects.equals(atual.id(), update.id()) || atual.versao() != update.versao()) {
                 throw new ResponseStatusException(CONFLICT, "O carrinho mudou ou expirou. Confira os itens e tente novamente.");
             }
-            if (current.itens().equals(update.itens())) return current;
+            if (atual.itens().equals(update.itens())) return atual;
 
-            if (cart == null) {
-                cart = new Carrinho(clienteId, now.plus(TTL), Status.ATIVO);
-                cart.setCriadoEm(now);
+            if (carrinho == null) {
+                carrinho = new Carrinho(clienteId, agora.plus(TTL), Status.ATIVO);
+                carrinho.setCriadoEm(agora);
             }
-            Carrinho target = cart;
-            var items = update.itens().stream().map(line -> {
-                var item = target.getItens().stream().filter(old -> old.getProdutoId().equals(line.produtoId()))
-                        .findFirst().orElseGet(() -> new ItemCarrinho(line.produtoId(), line.quantidade(),
-                                line.precoUnitario(), line.nomeProdutoCapturado()));
-                item.setQuantidade(line.quantidade());
-                item.setSelecionado(line.selecionado());
+            Carrinho destino = carrinho;
+            var itens = update.itens().stream().map(linha -> {
+                var item = destino.getItens().stream().filter(anterior -> anterior.getProdutoId().equals(linha.produtoId()))
+                        .findFirst().orElseGet(() -> new ItemCarrinho(linha.produtoId(), linha.quantidade(),
+                                linha.precoUnitario(), linha.nomeProdutoCapturado()));
+                item.setQuantidade(linha.quantidade());
+                item.setSelecionado(linha.selecionado());
                 return item;
             }).toList();
-            cart.setItens(items);
-            cart.setAtualizadoEm(now);
-            cart.setVersao(cart.getVersao() + 1);
-            repository.save(cart, stored.vectorClock());
-            return snapshot(cart);
+            carrinho.setItens(itens);
+            carrinho.setAtualizadoEm(agora);
+            carrinho.setVersao(carrinho.getVersao() + 1);
+            repositorio.salvar(carrinho, armazenado.relogioVetorial());
+            return criarResumo(carrinho);
         }
     }
 
-    private Carrinho active(Carrinho cart, Instant now) {
-        return cart != null && cart.getStatus() == Status.ATIVO && cart.getExpiraEm().isAfter(now) ? cart : null;
+    private Carrinho ativo(Carrinho carrinho, Instant agora) {
+        return carrinho != null && carrinho.getStatus() == Status.ATIVO && carrinho.getExpiraEm().isAfter(agora) ? carrinho : null;
     }
 
-    private Snapshot snapshot(Carrinho cart) {
-        if (cart == null) return new Snapshot(null, 0, null, List.of());
-        return new Snapshot(cart.getId(), cart.getVersao(), cart.getExpiraEm(), cart.getItens().stream()
+    private Snapshot criarResumo(Carrinho carrinho) {
+        if (carrinho == null) return new Snapshot(null, 0, null, List.of());
+        return new Snapshot(carrinho.getId(), carrinho.getVersao(), carrinho.getExpiraEm(), carrinho.getItens().stream()
                 .map(item -> new Line(item.getProdutoId(), item.getQuantidade(), item.getPrecoUnitario(),
                         item.getNomeProdutoCapturado(), item.isSelecionado())).toList());
     }
 
-    private void validateKey(String key) {
-        if (key == null || !key.matches("[A-Za-z0-9_-]{1,80}")) {
+    private void validarChave(String chave) {
+        if (chave == null || !chave.matches("[A-Za-z0-9_-]{1,80}")) {
             throw new ResponseStatusException(BAD_REQUEST, "Identificador de cliente inválido.");
         }
     }
 
-    private void validateLines(List<Line> items) {
-        if (items == null || items.size() > 200) {
+    private void validarItens(List<Line> itens) {
+        if (itens == null || itens.size() > 200) {
             throw new ResponseStatusException(BAD_REQUEST, "O carrinho aceita até 200 produtos distintos.");
         }
-        var ids = new HashSet<String>();
-        for (Line item : items) {
+        var identificadores = new HashSet<String>();
+        for (Line item : itens) {
             if (item == null || item.produtoId() == null || item.produtoId().isBlank()
-                    || item.produtoId().length() > 80 || !ids.add(item.produtoId())
+                    || item.produtoId().length() > 80 || !identificadores.add(item.produtoId())
+                    || !uuidProdutoCanonico(item.produtoId())
                     || item.quantidade() <= 0 || item.precoUnitario() == null
                     || item.precoUnitario().signum() < 0 || item.precoUnitario().compareTo(new BigDecimal("999999999.99")) > 0
                     || item.precoUnitario().stripTrailingZeros().scale() > 2
@@ -105,6 +107,15 @@ public class CartService {
                     || item.nomeProdutoCapturado().length() > 300) {
                 throw new ResponseStatusException(BAD_REQUEST, "Item, quantidade ou preço inválido.");
             }
+        }
+    }
+
+    private boolean uuidProdutoCanonico(String id) {
+        try {
+            UUID uuid = UUID.fromString(id);
+            return uuid.version() == 7 && uuid.variant() == 2 && uuid.toString().equals(id);
+        } catch (IllegalArgumentException exception) {
+            return false;
         }
     }
 }

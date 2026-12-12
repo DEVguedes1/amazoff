@@ -291,7 +291,7 @@
         setFormFeedback(null, '');
     }
 
-    function open(productId) {
+    async function open(productId) {
         const product = renderProductDetails(productId);
         if (!product) {
             return false;
@@ -313,6 +313,15 @@
                 }
             }
         }
+        try {
+            const reviews = await namespace.api.avaliacoes.listar(product.id);
+            namespace.store.setReviews(product.id, reviews);
+            if (currentProductId === product.id) renderProductDetails(product.id);
+        } catch (error) {
+            setFormFeedback('error', error.message || 'Não foi possível carregar as avaliações.');
+        }
+        const metric = await namespace.api.metricas.registrar({ produtoId: product.id, tipo: 'VISUALIZACAO', quantidadeUnidades: 0 });
+        if (!metric.persistido) setFormFeedback('error', 'Detalhes abertos; a visualização ficou pendente de sincronização.');
         return true;
     }
 
@@ -332,7 +341,7 @@
         resetReviewForm();
     }
 
-    function handleReviewSubmit(event) {
+    async function handleReviewSubmit(event) {
         if (event && typeof event.preventDefault === 'function') {
             event.preventDefault();
         }
@@ -359,7 +368,7 @@
         }
 
         try {
-            namespace.store.addReview(currentProductId, {
+            await namespace.store.addReview(currentProductId, {
                 nota: scoreValue,
                 comentario: commentValue,
                 autorId: namespace.account && namespace.account.currentUser() ? namespace.account.currentUser().id : null,

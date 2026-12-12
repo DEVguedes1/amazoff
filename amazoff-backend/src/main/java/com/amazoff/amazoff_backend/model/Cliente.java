@@ -66,6 +66,8 @@ public class Cliente {
         return criadoEm;
     }
 
+    public void setCriadoEm(Instant criadoEm) { this.criadoEm = criadoEm; }
+
     public Instant getAtualizadoEm() {
         return atualizadoEm;
     }
