@@ -63,14 +63,35 @@ public class EventoMetricaService {
     }
 
     public MetricaDiariaProduto reconstruir(String produtoId, LocalDate dia) {
-        int indiceTrava = Math.floorMod((produtoId + ":" + dia).hashCode(), partitionLocks.length);
+        int indiceTrava = Math.floorMod(
+                (produtoId + ":" + dia).hashCode(),
+                partitionLocks.length
+        );
+
         synchronized (partitionLocks[indiceTrava]) {
             List<EventoMetricaProduto> eventos = repository.listar(produtoId, dia);
-            if (eventos.isEmpty()) return repository.buscarMetrica(produtoId, dia);
-            long visualizacoes = eventos.stream().filter(evento -> evento.getTipo() == TipoEvento.VISUALIZACAO).count();
-            long adicoes = eventos.stream().filter(evento -> evento.getTipo() == TipoEvento.ADICAO).count();
-            long remocoes = eventos.stream().filter(evento -> evento.getTipo() == TipoEvento.REMOCAO).count();
-            MetricaDiariaProduto metrica = new MetricaDiariaProduto(produtoId, dia, visualizacoes, adicoes, remocoes, Instant.now());
+
+            long visualizacoes = eventos.stream()
+                    .filter(evento -> evento.getTipo() == TipoEvento.VISUALIZACAO)
+                    .count();
+
+            long adicoes = eventos.stream()
+                    .filter(evento -> evento.getTipo() == TipoEvento.ADICAO)
+                    .count();
+
+            long remocoes = eventos.stream()
+                    .filter(evento -> evento.getTipo() == TipoEvento.REMOCAO)
+                    .count();
+
+            MetricaDiariaProduto metrica = new MetricaDiariaProduto(
+                    produtoId,
+                    dia,
+                    visualizacoes,
+                    adicoes,
+                    remocoes,
+                    Instant.now()
+            );
+
             repository.substituirMetrica(metrica);
             return metrica;
         }

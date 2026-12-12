@@ -313,15 +313,17 @@
                 }
             }
         }
+
         try {
             const reviews = await namespace.api.avaliacoes.listar(product.id);
             namespace.store.setReviews(product.id, reviews);
-            if (currentProductId === product.id) renderProductDetails(product.id);
+            if (currentProductId === product.id) {
+                renderProductDetails(product.id);
+            }
         } catch (error) {
             setFormFeedback('error', error.message || 'Não foi possível carregar as avaliações.');
         }
-        const metric = await namespace.api.metricas.registrar({ produtoId: product.id, tipo: 'VISUALIZACAO', quantidadeUnidades: 0 });
-        if (!metric.persistido) setFormFeedback('error', 'Detalhes abertos; a visualização ficou pendente de sincronização.');
+
         return true;
     }
 
@@ -363,7 +365,7 @@
         }
 
         if (!commentValue.trim()) {
-            setFormFeedback('error', 'Escreva um comentário antes de enviar sua avaliação.');
+            setFormFeedback('error', 'Escreva um comentário antes de enviar uma avaliação.');
             return false;
         }
 
