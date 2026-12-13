@@ -1,6 +1,7 @@
 package com.amazoff.amazoff_backend.service;
 
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
+import com.amazoff.amazoff_backend.exception.RecursoNaoEncontradoException;
 import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
 import com.amazoff.amazoff_backend.model.EventoMetricaProduto;
 import com.amazoff.amazoff_backend.model.MetricaDiariaProduto;
@@ -46,6 +47,13 @@ public class EventoMetricaService {
         validarUuid(produtoId, true);
         if (day == null) throw new RegraNegocioException("Dia UTC é obrigatório.");
         return repository.listar(produtoId, day);
+    }
+
+    public EventoMetricaProduto buscarPorOperacao(String operacaoId) {
+        validarUuid(operacaoId, false);
+        EventoMetricaProduto evento = repository.buscarPorOperacao(UUID.fromString(operacaoId));
+        if (evento == null) throw new RecursoNaoEncontradoException("Evento não encontrado para a operação: " + operacaoId);
+        return evento;
     }
 
     public List<MetricaDiariaProduto> metricas(String produtoId, LocalDate start, LocalDate end) {

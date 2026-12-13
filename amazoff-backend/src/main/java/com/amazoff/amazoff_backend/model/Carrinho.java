@@ -1,6 +1,7 @@
 package com.amazoff.amazoff_backend.model;
 
 import com.amazoff.amazoff_backend.model.Enum.Status;
+import com.amazoff.amazoff_backend.model.EventoMetricaProduto;
 import com.github.f4b6a3.uuid.UuidCreator;
 
 import java.time.Instant;
@@ -17,6 +18,7 @@ public class Carrinho {
     private List<ItemCarrinho> itens;
     private Status status;
     private long versao;
+    private List<EventoMetricaProduto> eventosPendentesMetricas = new ArrayList<>();
 
     public Carrinho() {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
@@ -68,4 +70,9 @@ public class Carrinho {
 
     public long getVersao() { return versao; }
     public void setVersao(long versao) { this.versao = versao; }
+
+    public List<EventoMetricaProduto> getEventosPendentesMetricas() { return eventosPendentesMetricas; }
+    public void setEventosPendentesMetricas(List<EventoMetricaProduto> eventos) {
+        this.eventosPendentesMetricas = eventos == null ? new ArrayList<>() : new ArrayList<>(eventos);
+    }
 }

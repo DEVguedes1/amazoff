@@ -83,6 +83,8 @@ class ProdutoRepositoryTest {
         assertEquals(15, ((Number) resultado.get("estoque")).intValue());
         assertEquals(4L, ((Number) resultado.get("quantidadeVendida")).longValue());
         assertEquals(criadoEmOriginal, resultado.getDate("criadoEm").toInstant());
+        assertEquals(1L, ((Number) resultado.get("versao")).longValue());
+        assertNull(repository.atualizar(salvo.getId(), alterado, 0));
         assertNull(repository.atualizar(UUID.randomUUID().toString(), alterado));
     }
 

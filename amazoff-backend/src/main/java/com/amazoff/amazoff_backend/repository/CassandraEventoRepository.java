@@ -64,6 +64,16 @@ public class CassandraEventoRepository implements AutoCloseable {
         return events;
     }
 
+    public EventoMetricaProduto buscarPorOperacao(UUID operationId) {
+        Row row = obterSessao().execute("SELECT produto_id, tipo, ocorrido_em, quantidade_unidades FROM eventos_por_operacao WHERE operacao_id = ?", operationId).one();
+        if (row == null) return null;
+        EventoMetricaProduto event = new EventoMetricaProduto(operationId.toString(), row.getString("produto_id"),
+                TipoEvento.valueOf(row.getString("tipo")), row.getInstant("ocorrido_em"),
+                row.getLong("quantidade_unidades"));
+        event.setId(operationId.toString());
+        return event;
+    }
+
     public void substituirMetrica(MetricaDiariaProduto metric) {
         LocalDate day = metric.getDiaUtc();
         String month = String.format("%04d-%02d", day.getYear(), day.getMonthValue());

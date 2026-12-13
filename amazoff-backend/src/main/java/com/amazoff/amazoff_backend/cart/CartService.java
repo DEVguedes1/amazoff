@@ -9,6 +9,7 @@ import com.amazoff.amazoff_backend.service.ProdutoService;
 import com.amazoff.amazoff_backend.exception.ConflitoException;
 import com.amazoff.amazoff_backend.exception.InfraestruturaException;
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
+import com.amazoff.amazoff_backend.exception.OperacaoParcialException;
 import com.amazoff.amazoff_backend.model.Produto;
 
 import java.math.BigDecimal;
@@ -70,10 +71,11 @@ public class CartService {
 
     public Snapshot buscar(String clienteId) {
         validarChave(clienteId);
-        return criarResumo(ativo(
-                repositorio.buscar(clienteId).carrinho(),
-                clock.instant()
-        ));
+        synchronized (locks.get(Math.floorMod(clienteId.hashCode(), locks.size()))) {
+            var armazenado = repositorio.buscar(clienteId);
+            processarEventosPendentes(clienteId, armazenado.carrinho());
+            return criarResumo(ativo(repositorio.buscar(clienteId).carrinho(), clock.instant()));
+        }
     }
 
     public Snapshot substituir(String clienteId, Update update) {
@@ -88,6 +90,8 @@ public class CartService {
 
         synchronized (locks.get(Math.floorMod(clienteId.hashCode(), locks.size()))) {
             var armazenado = repositorio.buscar(clienteId);
+            processarEventosPendentes(clienteId, armazenado.carrinho());
+            armazenado = repositorio.buscar(clienteId);
             Instant agora = clock.instant();
 
             Carrinho carrinho = ativo(armazenado.carrinho(), agora);
@@ -133,26 +137,40 @@ public class CartService {
             carrinho.setAtualizadoEm(agora);
             carrinho.setVersao(carrinho.getVersao() + 1);
 
-            // Primeiro persiste o carrinho no Riak.
-            repositorio.salvar(carrinho, armazenado.relogioVetorial());
-
-            // Registra o evento somente após a gravação no Riak.
             if (update.tipoEvento() != null) {
-                if (eventoMetricaService == null) {
-                    throw new InfraestruturaException("Serviço de métricas Cassandra não configurado.");
-                }
-
-                eventoMetricaService.registrar(
-                        update.operacaoId(),
-                        update.produtoId(),
-                        update.tipoEvento(),
-                        agora,
-                        update.quantidadeUnidades()
-                );
+                if (eventoMetricaService == null) throw new InfraestruturaException("Serviço de métricas Cassandra não configurado.");
+                Instant instanteEvento = agora;
+                var eventoPendente = new com.amazoff.amazoff_backend.model.EventoMetricaProduto(
+                        update.operacaoId(), update.produtoId(), update.tipoEvento(), instanteEvento,
+                        update.quantidadeUnidades());
+                eventoPendente.setId(update.operacaoId());
+                var pendentes = new java.util.ArrayList<>(carrinho.getEventosPendentesMetricas());
+                pendentes.add(eventoPendente);
+                carrinho.setEventosPendentesMetricas(pendentes);
             }
 
-            return criarResumo(carrinho);
+            // Carrinho e outbox são gravados juntos no Riak antes de chamar Cassandra.
+            repositorio.salvar(carrinho, armazenado.relogioVetorial());
+            processarEventosPendentes(clienteId, carrinho);
+            return criarResumo(ativo(repositorio.buscar(clienteId).carrinho(), clock.instant()));
         }
+    }
+
+    private void processarEventosPendentes(String clienteId, Carrinho carrinho) {
+        if (carrinho == null || carrinho.getEventosPendentesMetricas() == null
+                || carrinho.getEventosPendentesMetricas().isEmpty()) return;
+        if (eventoMetricaService == null) throw new InfraestruturaException("Há eventos pendentes, mas Cassandra não está configurado.");
+        try {
+            for (var evento : carrinho.getEventosPendentesMetricas()) {
+                eventoMetricaService.registrar(evento.getOperacaoId(), evento.getProdutoId(), evento.getTipo(),
+                        evento.getOcorridoEm(), evento.getQuantidadeUnidades());
+            }
+        } catch (RuntimeException falha) {
+            throw new OperacaoParcialException("Carrinho foi persistido no Riak; evento Cassandra permanece pendente e será repetido no próximo acesso.", falha);
+        }
+        carrinho.setEventosPendentesMetricas(List.of());
+        var estadoAtual = repositorio.buscar(clienteId);
+        repositorio.salvar(carrinho, estadoAtual.relogioVetorial());
     }
 
     private Line capturarProduto(Line linha) {

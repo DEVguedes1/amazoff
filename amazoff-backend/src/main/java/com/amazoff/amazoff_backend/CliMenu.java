@@ -139,14 +139,18 @@ public final class CliMenu {
             try {
                 switch (op) {
                     case "1" -> listarProdutos(in);
-                    case "2" -> exibirProduto(produtos.buscarPorId(prompt(in, "ID do produto")));
+                    case "2" -> consultarDetalheProduto(prompt(in, "ID do produto"));
                     case "3" -> exibirProduto(produtos.salvar(lerProduto(in, true)));
                     case "4" -> editarProduto(in);
                     case "5" -> exibirProduto(produtos.remover(prompt(in, "ID do produto")));
                     case "6" -> System.out.println("Estoque: " + produtos.buscarPorId(prompt(in, "ID do produto")).getEstoque());
                     case "7" -> exibirProduto(produtos.definirEstoque(prompt(in, "ID do produto"), integer(in, "Novo estoque")));
                     case "8" -> exibirProduto(produtos.registrarVenda(prompt(in, "ID do produto"), integer(in, "Quantidade da compra")));
-                    case "9" -> produtos.listarProdutosComEstoqueBaixo().forEach(this::exibirProduto);
+                    case "9" -> {
+                        List<Produto> baixos = produtos.listarProdutosComEstoqueBaixo(integer(in, "Limite de estoque baixo"));
+                        if (baixos.isEmpty()) System.out.println("Nenhum produto abaixo ou no limite.");
+                        else baixos.forEach(this::exibirProduto);
+                    }
                     default -> System.out.println("Opção inválida.");
                 }
             } catch (RuntimeException e) { erro(e); }
@@ -175,6 +179,16 @@ public final class CliMenu {
         Produto dados = lerProduto(in, false);
         dados.setEstoque(atual.getEstoque());
         exibirProduto(produtos.atualizar(id, dados));
+    }
+
+    private void consultarDetalheProduto(String id) {
+        Produto produto = produtos.buscarPorId(id);
+        try {
+            metricas.registrar(UUID.randomUUID().toString(), produto.getId(), TipoEvento.VISUALIZACAO, Instant.now(), 0);
+        } catch (RuntimeException falhaMetrica) {
+            System.out.println("Produto consultado; falha ao registrar evento de visualização: " + falhaMetrica.getMessage());
+        }
+        exibirProduto(produto);
     }
 
     private Produto lerProduto(Scanner in, boolean incluirEstoque) {
@@ -242,12 +256,13 @@ public final class CliMenu {
 
     private void eventos(Scanner in) {
         while (true) {
-            System.out.println("\n=== Cassandra | EventoMetricaProduto ===\n1. Registrar evento\n2. Consultar por produto e dia\n3. Consultar por intervalo\nTipos: VISUALIZACAO, ADICAO, REMOCAO\n0. Voltar");
+            System.out.println("\n=== Cassandra | EventoMetricaProduto ===\n1. Registrar evento\n2. Consultar por produto e dia\n3. Consultar por intervalo\n4. Consultar por UUID da operação\nTipos: VISUALIZACAO, ADICAO, REMOCAO\n0. Voltar");
             String op = read(in, "> ");
             if (op == null || op.equals("0")) return;
             try {
                 if (op.equals("1")) registrarEvento(in);
                 else if (op.equals("2") || op.equals("3")) consultarEventos(in, op.equals("2"));
+                else if (op.equals("4")) exibirEvento(metricas.buscarPorOperacao(prompt(in, "UUID da operação")));
                 else System.out.println("Opção inválida.");
             } catch (RuntimeException e) { erro(e); }
         }
@@ -276,10 +291,15 @@ public final class CliMenu {
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
             var encontrados = metricas.listar(produto, dia);
             total += encontrados.size();
-            encontrados.forEach(e -> System.out.printf("Evento: %s | Operação: %s | Produto: %s | Tipo: %s | Unidades: %d | Instante: %s%n",
-                    e.getId(), e.getOperacaoId(), e.getProdutoId(), e.getTipo(), e.getQuantidadeUnidades(), e.getOcorridoEm()));
+            encontrados.forEach(this::exibirEvento);
         }
         if (total == 0) System.out.println("Nenhum evento encontrado no período.");
+    }
+
+    private void exibirEvento(com.amazoff.amazoff_backend.model.EventoMetricaProduto event) {
+        System.out.printf("Evento: %s | Operação: %s | Produto: %s | Tipo: %s | Unidades: %d | Instante: %s%n",
+                event.getId(), event.getOperacaoId(), event.getProdutoId(), event.getTipo(),
+                event.getQuantidadeUnidades(), event.getOcorridoEm());
     }
 
     private void metricas(Scanner in) {

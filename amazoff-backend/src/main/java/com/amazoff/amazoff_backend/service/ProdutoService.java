@@ -2,6 +2,7 @@ package com.amazoff.amazoff_backend.service;
 
 import com.amazoff.amazoff_backend.exception.RecursoNaoEncontradoException;
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
+import com.amazoff.amazoff_backend.exception.ConflitoException;
 import com.amazoff.amazoff_backend.model.Produto;
 import com.amazoff.amazoff_backend.repository.ProdutoRepository;
 import com.amazoff.amazoff_backend.estrutura.abb.BuscaBinaria;
@@ -21,7 +22,7 @@ public class ProdutoService {
     private EstoqueManager estoqueManager;
 
     public ProdutoService(ProdutoRepository produtoRepository) {
-        this(produtoRepository, new EstoqueManager(new BuscaBinaria(), new ProdutoHashTable(), 5));
+        this(produtoRepository, new EstoqueManager(new BuscaBinaria(), new ProdutoHashTable(), 0));
     }
 
     public ProdutoService(ProdutoRepository produtoRepository, EstoqueManager estoqueManager) {
@@ -59,7 +60,8 @@ public class ProdutoService {
         Instant criadoConvertido = criadoEm instanceof Date date ? date.toInstant()
                 : criadoEm instanceof Instant instant ? instant : null;
         return new Produto(id.toString(), nome, descricao, precoConvertido, categoria, marca,
-                imagem, estoque, quantidadeVendida, criadoConvertido);
+                imagem, estoque, quantidadeVendida, criadoConvertido,
+                numeroComoLongo(documento.get("versao"), 0));
     }
 
     public synchronized Produto salvar(Produto produto) {
@@ -102,8 +104,12 @@ public class ProdutoService {
         validarId(id);
         if (dados == null) throw new RegraNegocioException("Os dados do produto são obrigatórios.");
         validarDados(dados, false);
-        Document atualizado = produtoRepository.atualizar(id, dados);
-        if (atualizado == null) throw new RecursoNaoEncontradoException("Produto não encontrado: " + id);
+        Produto atual = buscarPorId(id);
+        Document atualizado = produtoRepository.atualizar(id, dados, atual.getVersao());
+        if (atualizado == null) {
+            if (produtoRepository.buscarPorId(id) == null) throw new RecursoNaoEncontradoException("Produto não encontrado: " + id);
+            throw new ConflitoException("Produto foi alterado por outra operação. Recarregue os dados e tente novamente.");
+        }
         Produto produto = converterParaProduto(atualizado);
         atualizarIndice(produto);
         return produto;
@@ -156,6 +162,11 @@ public class ProdutoService {
     }
 
     public List<Produto> listarProdutosComEstoqueBaixo() { return estoqueManager.listarProdutosComEstoqueBaixo(); }
+
+    public synchronized List<Produto> listarProdutosComEstoqueBaixo(int limite) {
+        estoqueManager.setLimiteEstoqueBaixo(limite);
+        return estoqueManager.listarProdutosComEstoqueBaixo();
+    }
 
     private void atualizarIndice(Produto atualizado) {
         if (!estoqueManager.atualizarProduto(atualizado)) {

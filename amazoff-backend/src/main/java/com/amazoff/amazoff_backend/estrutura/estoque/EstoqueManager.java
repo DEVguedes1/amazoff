@@ -145,6 +145,7 @@ public class EstoqueManager {
         hash.setImagem(atualizado.getImagem());
         hash.setEstoque(atualizado.getEstoque());
         hash.setQuantidadeVendida(atualizado.getQuantidadeVendida());
+        hash.setVersao(atualizado.getVersao());
         return true;
     }
 

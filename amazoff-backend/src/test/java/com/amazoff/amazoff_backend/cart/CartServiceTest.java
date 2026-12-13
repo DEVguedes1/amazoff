@@ -2,6 +2,12 @@ package com.amazoff.amazoff_backend.cart;
 
 import com.amazoff.amazoff_backend.model.Carrinho;
 import com.amazoff.amazoff_backend.exception.AplicacaoException;
+import com.amazoff.amazoff_backend.exception.InfraestruturaException;
+import com.amazoff.amazoff_backend.exception.OperacaoParcialException;
+import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
+import com.amazoff.amazoff_backend.model.Produto;
+import com.amazoff.amazoff_backend.service.EventoMetricaService;
+import com.amazoff.amazoff_backend.service.ProdutoService;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class CartServiceTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -140,6 +148,34 @@ class CartServiceTest {
                     () -> service.substituir("cliente-1", new CartService.Update(null, 0, lines)))
                     .getCodigo());
         }
+    }
+
+    @Test
+    void outboxNoRiakRepeteEventoComMesmoIdentificadorAposFalhaCassandra() {
+        String produtoId = "018f0000-0000-7000-8000-000000000099";
+        String operacaoId = "c09d39b4-2d5e-4d10-b356-9899af0ba77b";
+        EventoMetricaService eventos = org.mockito.Mockito.mock(EventoMetricaService.class);
+        ProdutoService produtos = org.mockito.Mockito.mock(ProdutoService.class);
+        when(produtos.buscarPorId(produtoId)).thenReturn(new Produto(produtoId, "Catálogo", "D",
+                new BigDecimal("7.50"), "C", "M", "", 4, 0, Instant.now()));
+        when(eventos.registrar(anyString(), anyString(), any(), any(), anyLong()))
+                .thenThrow(new InfraestruturaException("Cassandra offline"))
+                .thenReturn(new EventoMetricaService.EventResult(null, true));
+        CartService comMetricas = new CartService(new RiakCartRepository(json,
+                "http://127.0.0.1:" + riak.getAddress().getPort(), 1, 1), eventos, produtos);
+        var pedido = new CartService.Update(null, 0,
+                List.of(new CartService.Line(produtoId, 2, BigDecimal.ONE, "valor digitado", true)),
+                operacaoId, TipoEvento.ADICAO, produtoId, 2);
+
+        assertThrows(OperacaoParcialException.class, () -> comMetricas.substituir("cliente-1", pedido));
+        var snapshot = comMetricas.buscar("cliente-1");
+
+        assertEquals(2, snapshot.itens().getFirst().quantidade());
+        Carrinho persisted = json.readValue(stored, Carrinho.class);
+        assertEquals(new BigDecimal("7.50"), persisted.getItens().getFirst().getPrecoUnitario());
+        assertEquals("Catálogo", persisted.getItens().getFirst().getNomeProdutoCapturado());
+        assertTrue(persisted.getEventosPendentesMetricas().isEmpty());
+        verify(eventos, times(2)).registrar(eq(operacaoId), eq(produtoId), eq(TipoEvento.ADICAO), any(), eq(2L));
     }
 
     private CartService.Update update(String id, long version, int quantity) {

@@ -31,4 +31,14 @@ class AvaliacaoServiceTest {
         assertThrows(RegraNegocioException.class, () -> service.cadastrar("018f0000-0000-7000-8000-000000000012", 6, "Ruim"));
         verifyNoInteractions(repository, produtos);
     }
+
+    @Test
+    void calculaMediaApenasComAvaliacoesDoProdutoERepresentaListaVazia() {
+        String id = "018f0000-0000-7000-8000-000000000013";
+        when(repository.listarPorProduto(id)).thenReturn(java.util.List.of(
+                new Review(id, 4.0, "A"), new Review(id, 2.0, "B")));
+        assertEquals(3.0, service.calcularMediaPorProduto(id).orElseThrow());
+        when(repository.listarPorProduto(id)).thenReturn(java.util.List.of());
+        assertTrue(service.calcularMediaPorProduto(id).isEmpty());
+    }
 }

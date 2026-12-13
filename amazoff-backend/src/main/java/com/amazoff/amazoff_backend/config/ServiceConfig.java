@@ -15,7 +15,6 @@ import com.mongodb.client.MongoDatabase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 
@@ -30,10 +29,10 @@ public class ServiceConfig {
             @Value("${amazoff.cassandra.local-datacenter:datacenter1}") String dc) {
         return new CassandraEventoRepository(point, dc);
     }
-    @Bean public RiakCartRepository riakCartRepository(JsonMapper json,
+    @Bean public RiakCartRepository riakCartRepository(
             @Value("${amazoff.riak.url:http://127.0.0.1:8098}") String url,
             @Value("${amazoff.riak.r:1}") int r, @Value("${amazoff.riak.w:1}") int w) {
-        return new RiakCartRepository(json, url, r, w);
+        return new RiakCartRepository(tools.jackson.databind.json.JsonMapper.builder().build(), url, r, w);
     }
     @Bean public ProdutoService produtoService(ProdutoRepository repository) { return new ProdutoService(repository); }
     @Bean public ClienteService clienteService(ClienteRepository repository) { return new ClienteService(repository); }
