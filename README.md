@@ -75,14 +75,14 @@ Use Java 21, inicie o MongoDB, o Riak e o Cassandra e execute na raiz do projeto
 ```sh
 cd amazoff-backend
 ./gradlew clean test bootJar
-java -jar build/libs/amazoff-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=carrinho-cli
+./gradlew cli
 ```
 
-O perfil mantém o servidor HTTP ativo. A opção 0 encerra a leitura do terminal.
-Use Ctrl+C para encerrar também o servidor. O cadastro e o login ficam em
-MongoDB → Clientes. As operações de endereço, a publicação de avaliações e o
-carrinho usam o cliente conectado. Em terminais sem console interativo, a
-senha digitada pode ficar visível.
+A CLI funciona sem servidor HTTP. A opção 0 retorna ao menu anterior ou encerra
+o programa no menu principal. Para a API web, execute `./gradlew bootRun`.
+O cadastro e o login ficam em MongoDB → Clientes. As operações de endereço,
+a publicação de avaliações e o carrinho usam o cliente conectado. A senha
+digitada pode ficar visível no terminal.
 
 - MongoDB permite listar, adicionar, substituir e remover endereços pelo ID dentro do cliente. Para cadastrar um novo endereço padrão, primeiro desmarque o anterior.
 - Em Produtos, cadastre um item com estoque e copie seu ID. Em Avaliações, publique uma nota de 1 a 5 e confira as consultas por produto e por cliente. Avaliações antigas sem autor continuam disponíveis por produto.
