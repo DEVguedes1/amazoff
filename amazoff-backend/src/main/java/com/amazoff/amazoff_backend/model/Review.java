@@ -9,7 +9,11 @@ public class Review {
 
     private String id;
     private String produtoId;
+    private String autorId;
     private double nota;
+
+    public String getAutorId() { return autorId; }
+    public void setAutorId(String autorId) { this.autorId = autorId; }
     private String comentario;
     private Instant criadoEm;
 
