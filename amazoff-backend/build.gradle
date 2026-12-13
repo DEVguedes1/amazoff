@@ -13,6 +13,7 @@ java {
 }
 
 configurations {
+    mockitoAgent
     developmentOnly
     runtimeClasspath {
         extendsFrom developmentOnly
@@ -37,6 +38,10 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    mockitoAgent platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+    mockitoAgent('org.mockito:mockito-core') { transitive = false }
 
     // Driver oficial síncrono do MongoDB para Java
     implementation("org.mongodb:mongodb-driver-sync:5.2.1")
@@ -46,6 +51,7 @@ dependencies {
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+    jvmArgs "-javaagent:${configurations.mockitoAgent.singleFile}"
 }
 
 tasks.named('bootRun') {
