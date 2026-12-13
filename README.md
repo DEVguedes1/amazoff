@@ -64,3 +64,29 @@ rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md) e a
 O único Compose existente é `compose.riak.yml` e configura somente Riak. MongoDB
 e Cassandra ainda não têm serviços Compose. As portas-alvo e validações
 pendentes estão documentadas na arquitetura de persistência.
+
+## Terminal de Banco de Dados II
+
+Use Java 21, inicie o MongoDB, o Riak e o Cassandra e execute na raiz do projeto
+
+```sh
+cd amazoff-backend
+./gradlew clean test bootJar
+java -jar build/libs/amazoff-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=carrinho-cli
+```
+
+O perfil mantém o servidor HTTP ativo. A opção 0 encerra a leitura do terminal.
+Use Ctrl+C para encerrar também o servidor. O cadastro e o login ficam em
+MongoDB → Clientes. As operações de endereço, a publicação de avaliações e o
+carrinho usam o cliente conectado. Em terminais sem console interativo, a
+senha digitada pode ficar visível.
+
+- MongoDB permite listar, adicionar, substituir e remover endereços pelo ID dentro do cliente. Para cadastrar um novo endereço padrão, primeiro desmarque o anterior.
+- Em Produtos, cadastre um item com estoque e copie seu ID. Em Avaliações, publique uma nota de 1 a 5 e confira as consultas por produto e por cliente. Avaliações antigas sem autor continuam disponíveis por produto.
+- O carrinho Riak consulta o catálogo para adicionar itens, preserva o preço capturado e soma os itens selecionados. A limpeza exige confirmação. Uma alteração de quantidade gera evento pela diferença. Seleção e limpeza em lote não geram eventos individuais.
+- O menu Cassandra opera em UTC. Reprocessar eventos relê os eventos do período e substitui os totais diários, sem reinserir os eventos. O limite é de 366 dias inclusive. A reconstrução de métricas exibe os totais por dia. Ao repetir, os totais permanecem iguais se a origem não mudar.
+
+Na API, autentique com `POST /api/clientes/sessao` e preserve o cookie de sessão.
+O servidor identifica o autor de `POST /api/avaliacoes` pela sessão. Use
+`GET /api/avaliacoes?autorId=...` ou `GET /api/avaliacoes?produtoId=...` com
+apenas um filtro. Para encerrar a sessão, use `DELETE /api/clientes/sessao`.
