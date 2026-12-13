@@ -51,13 +51,12 @@ public class ProdutoController {
 
         String operacaoId = UUID.randomUUID().toString();
 
-        eventoMetricaService.registrar(
-                operacaoId,
-                produto.getId(),
-                TipoEvento.VISUALIZACAO,
-                Instant.now(),
-                0
-        );
+        try {
+            eventoMetricaService.registrar(operacaoId, produto.getId(), TipoEvento.VISUALIZACAO, Instant.now(), 0);
+        } catch (RuntimeException falhaMetrica) {
+            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,
+                    "Detalhe do produto exibido; evento de visualização pendente para repetição.", falhaMetrica);
+        }
 
         return produto;
     }

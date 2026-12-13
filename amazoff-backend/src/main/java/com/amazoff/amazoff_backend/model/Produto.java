@@ -17,6 +17,7 @@ public class Produto {
     private int estoque;
     private long quantidadeVendida;
     private Instant criadoEm;
+    private long versao;
 
     public Produto() {
         this.id = UuidCreator.getTimeOrderedEpoch().toString();
@@ -43,6 +44,12 @@ public class Produto {
     public Produto(String id, String nome, String descricao, BigDecimal preco,
                    String categoria, String marca, String imagem, int estoque,
                    long quantidadeVendida, Instant criadoEm) {
+        this(id, nome, descricao, preco, categoria, marca, imagem, estoque, quantidadeVendida, criadoEm, 0);
+    }
+
+    public Produto(String id, String nome, String descricao, BigDecimal preco,
+                   String categoria, String marca, String imagem, int estoque,
+                   long quantidadeVendida, Instant criadoEm, long versao) {
         this.id = id;
         this.nome = nome;
         this.descricao = descricao;
@@ -53,6 +60,7 @@ public class Produto {
         this.estoque = estoque;
         this.quantidadeVendida = quantidadeVendida;
         this.criadoEm = criadoEm;
+        this.versao = versao;
     }
 
     public String getId() { return id; }
@@ -88,4 +96,6 @@ public class Produto {
     }
 
     public Instant getCriadoEm() { return criadoEm; }
+    public long getVersao() { return versao; }
+    public void setVersao(long versao) { this.versao = versao; }
 }

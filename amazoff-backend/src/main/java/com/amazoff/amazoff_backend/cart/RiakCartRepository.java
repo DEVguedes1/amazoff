@@ -1,9 +1,7 @@
 package com.amazoff.amazoff_backend.cart;
 
 import com.amazoff.amazoff_backend.model.Carrinho;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Repository;
-import org.springframework.web.server.ResponseStatusException;
+import com.amazoff.amazoff_backend.exception.InfraestruturaException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -13,9 +11,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-
-@Repository
 public class RiakCartRepository {
     private final HttpClient clienteHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final JsonMapper mapeadorJson;
@@ -23,8 +18,7 @@ public class RiakCartRepository {
     private final int r;
     private final int w;
 
-    public RiakCartRepository(JsonMapper mapeadorJson, @Value("${amazoff.riak.url}") String url,
-                              @Value("${amazoff.riak.r}") int r, @Value("${amazoff.riak.w}") int w) {
+    public RiakCartRepository(JsonMapper mapeadorJson, String url, int r, int w) {
         this.mapeadorJson = mapeadorJson;
         this.caminhoChaves = url.replaceFirst("/+$", "") + "/buckets/amazoff_carrinhos/keys/";
         this.r = r;
@@ -38,7 +32,7 @@ public class RiakCartRepository {
         if (resposta.statusCode() == 404) return new StoredCart(null, null);
         exigirEstado(resposta, 200);
         String relogioVetorial = resposta.headers().firstValue("X-Riak-Vclock")
-                .orElseThrow(() -> new ResponseStatusException(SERVICE_UNAVAILABLE, "Riak retornou um carrinho sem relógio vetorial."));
+                .orElseThrow(() -> new InfraestruturaException("Riak retornou um carrinho sem relógio vetorial."));
         return new StoredCart(mapeadorJson.readValue(resposta.body(), Carrinho.class), relogioVetorial);
     }
 
@@ -66,11 +60,11 @@ public class RiakCartRepository {
 
     private void exigirEstado(HttpResponse<String> resposta, int esperado) {
         if (resposta.statusCode() != esperado) {
-            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Resposta inesperada do Riak: HTTP " + resposta.statusCode());
+            throw new InfraestruturaException("Resposta inesperada do Riak: HTTP " + resposta.statusCode());
         }
     }
 
-    private ResponseStatusException indisponivel(Exception causa) {
-        return new ResponseStatusException(SERVICE_UNAVAILABLE, "Riak indisponível.", causa);
+    private InfraestruturaException indisponivel(Exception causa) {
+        return new InfraestruturaException("Riak indisponível.", causa);
     }
 }

@@ -14,6 +14,7 @@ java {
 
 configurations {
     developmentOnly
+    cliRuntime
     runtimeClasspath {
         extendsFrom developmentOnly
     }
@@ -42,6 +43,13 @@ dependencies {
     implementation("org.mongodb:mongodb-driver-sync:5.2.1")
 	implementation 'org.apache.cassandra:java-driver-core:4.19.4'
 
+    // Runtime isolado da CLI: drivers, Jackson e UUID, sem bibliotecas Spring.
+    cliRuntime platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+    cliRuntime 'com.github.f4b6a3:uuid-creator:6.1.1'
+    cliRuntime 'org.mongodb:mongodb-driver-sync:5.2.1'
+    cliRuntime 'org.apache.cassandra:java-driver-core:4.19.4'
+    cliRuntime 'tools.jackson.core:jackson-databind'
+
 }
 
 tasks.withType(Test).configureEach {
@@ -49,5 +57,13 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.named('bootRun') {
+    standardInput = System.in
+}
+
+tasks.register('cli', JavaExec) {
+    group = 'application'
+    description = 'Inicia os menus CLI do Amazoff sem subir o servidor HTTP.'
+    classpath = sourceSets.main.output + configurations.cliRuntime
+    mainClass = 'com.amazoff.amazoff_backend.CliApplication'
     standardInput = System.in
 }

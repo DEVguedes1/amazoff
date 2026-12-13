@@ -61,6 +61,9 @@ renovam o prazo e carrinhos expirados não podem ser reativados. O bucket lógic
 rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md) e a
 [conferência do Compose e configurações-alvo locais](docs/database/ARQUITETURA_PERSISTENCIA.md#configuração-alvo-de-desenvolvimento-local).
 
+Os menus interativos por banco podem ser iniciados separadamente com
+`./gradlew cli` dentro de `amazoff-backend`. Consulte o [guia da CLI](docs/database/cli.md).
+
 O único Compose existente é `compose.riak.yml` e configura somente Riak. MongoDB
 e Cassandra ainda não têm serviços Compose. As portas-alvo e validações
 pendentes estão documentadas na arquitetura de persistência.

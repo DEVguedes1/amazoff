@@ -5,8 +5,6 @@ import com.amazoff.amazoff_backend.exception.RegraNegocioException;
 import com.amazoff.amazoff_backend.model.Cliente;
 import com.amazoff.amazoff_backend.model.Endereco;
 import com.amazoff.amazoff_backend.repository.ClienteRepository;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,9 +13,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-import static org.springframework.http.HttpStatus.CONFLICT;
+import com.amazoff.amazoff_backend.exception.ConflitoException;
 
-@Service
 public class ClienteService {
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private final ClienteRepository repository;
@@ -29,7 +26,7 @@ public class ClienteService {
         validarPerfil(nome, email);
         validarSenha(senha);
         String emailNormalizado = normalizarEmail(email);
-        if (repository.existeEmail(emailNormalizado, null)) throw new ResponseStatusException(CONFLICT, "Este e-mail já está cadastrado.");
+        if (repository.existeEmail(emailNormalizado, null)) throw new ConflitoException("Este e-mail já está cadastrado.");
         Cliente cliente = new Cliente();
         cliente.setEmail(emailNormalizado);
         cliente.setSenhaHash(passwordHasher.hash(senha));
@@ -64,7 +61,7 @@ public class ClienteService {
         validarPerfil(nome, email);
         if (senha != null && !senha.isBlank()) validarSenha(senha);
         String emailNormalizado = normalizarEmail(email);
-        if (repository.existeEmail(emailNormalizado, id)) throw new ResponseStatusException(CONFLICT, "Este e-mail já está cadastrado.");
+        if (repository.existeEmail(emailNormalizado, id)) throw new ConflitoException("Este e-mail já está cadastrado.");
         cliente.setEmail(emailNormalizado);
         HashMap<String, String> dados = cliente.getDadosAcesso() == null ? new HashMap<>() : cliente.getDadosAcesso();
         dados.put("nome", nome.trim());

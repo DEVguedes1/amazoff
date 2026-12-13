@@ -46,15 +46,15 @@ MongoDB e Cassandra não estão configurados neste Compose nem em outro arquivo 
 
 | Área | Estado observado no código |
 |---|---|
-| Plataforma | `amazoff-backend` usa toolchain Java 21, Gradle, Spring Boot 4.2.0 e starters WebMVC, Validation, Actuator e MongoDB. |
-| MongoDB | Configuração própria com driver síncrono; repositórios de Cliente, Produto e Avaliação usam documentos BSON. O repositório de Produto cria índice de categoria; Avaliação cria índice por `produtoId`, data e ID. |
-| Riak | `RiakCartRepository` implementa HTTP GET/PUT para `amazoff_carrinhos`; `CartService` aplica expiração lógica de 48h e versão local. |
-| Cassandra | Driver Java, conexão CQL preguiçosa, criação de keyspace/tabelas e repositório para reserva idempotente de eventos, consultas e gravação/leitura de métricas. A execução contra nó ativo não foi validada nesta auditoria. |
+| Plataforma | `amazoff-backend` usa Java 21 e Gradle. Spring Boot compõe a entrada HTTP; `cli` usa classpath isolado sem bibliotecas Spring. |
+| MongoDB | Repositórios Java com driver síncrono para Cliente, Produto e Avaliação. Produto cria índices por categoria e estoque, filtra no Mongo, mantém versão otimista e reconstrói ABB/Hash a partir dos documentos. Avaliação indexa produto, data e ID. |
+| Riak | `RiakCartRepository` implementa HTTP GET/PUT para `amazoff_carrinhos`; `CartService` aplica expiração lógica de 48h, versão e outbox de eventos pendentes. Novos itens capturam produto e preço do MongoDB. |
+| Cassandra | Driver Java, conexão CQL preguiçosa, criação de keyspace/tabelas, reserva idempotente de eventos, consulta por operação e agregação/reprocessamento de métricas. A execução contra nó ativo ainda precisa de validação. |
 | Modelos | Existem `Cliente`, `Endereco`, `Produto`, `Review`, `Carrinho`, `ItemCarrinho`, `EventoMetricaProduto` e `MetricaDiariaProduto`. Modelos não comprovam persistência. |
-| Estruturas de estoque | `BuscaBinaria` e `ProdutoHashTable` são manuais; `EstoqueManager` sincroniza referências em memória, mas inicia vazio e não carrega/grava Produto no MongoDB. Não há método de atualização de estoque no manager. |
-| Entradas | `CartMenu` é o menu de terminal encontrado. A API expõe produto, cliente, avaliação, carrinho, eventos e métricas; o controller e o menu do carrinho reutilizam `CartService`. |
+| Estruturas de estoque | `BuscaBinaria` e `ProdutoHashTable` são manuais. `ProdutoService` carrega documentos persistidos no `EstoqueManager`, compartilha referências e atualiza/remove índices após confirmar escritas MongoDB. |
+| Entradas | `CliApplication` constrói os serviços Java sem Spring; submenus cobrem os seis agregados. A API usa os mesmos serviços via `ServiceConfig`; controller e CLI compartilham `CartService`. |
 
-O código contém integrações MongoDB, Riak e Cassandra. A suíte de Produto usa MongoDB local e o teste do carrinho usa servidor HTTP simulado. Riak e Cassandra não foram testados contra serviços ativos nesta auditoria; não se declara seu funcionamento operacional.
+O código contém integrações MongoDB, Riak e Cassandra. Os testes incluem MongoDB local e servidor HTTP simulado para Riak, além de testes unitários de outbox, idempotência e agregação. Riak e Cassandra ainda não foram validados contra serviços ativos nesta execução.
 
 ## 3. Mapa de agregados e limites
 
@@ -171,10 +171,13 @@ Preço deve ser armazenado como decimal exato (`Decimal128` no MongoDB), não po
 
 - `_id`: índice único implícito.
 - Índice de `categoria` em Produtos.
+- Índice de `estoque` para busca de disponibilidade.
 - Índice de `produtoId` em Avaliações.
 - Índice único de `email` em Clientes somente se a regra de unicidade for aprovada.
 - Índice adicional para nome ou marca só se uma consulta aprovada exigir busca por esses campos.
 - Controle de versão de Produto para evitar sobrescrita concorrente.
+
+Produto persiste `versao` (inicialmente zero). Atualizações condicionam a escrita à versão observada e incrementam o contador; mutações atômicas de estoque também avançam a versão. Documentos legados sem `versao` são lidos como versão zero.
 
 Consultas importantes:
 
@@ -236,7 +239,7 @@ Contrato de consistência para cadastro, atualização e remoção:
 5. No startup, qualquer falha de leitura, UUID inválido, duplicata ou inserção em apenas uma estrutura deve impedir declarar os índices prontos.
 6. Não criar cópias alternativas `TreeMap`/`HashMap` para substituir as estruturas manuais. Collections auxiliares não substituem ABB/Hash como índices de Produto.
 
-As três representações — documento MongoDB, ABB e Hash — devem refletir o mesmo conjunto lógico de Produtos. A escrita MongoDB e as mudanças de memória não formam transação atômica; inicialização/reconstrução é a recuperação definida para falha do processo. O mecanismo de concorrência e a resposta a escritas externas ao serviço ainda precisam de definição. Não presumir que o lock local atual do carrinho resolva concorrência de Produtos.
+As três representações — documento MongoDB, ABB e Hash — devem refletir o mesmo conjunto lógico de Produtos. A escrita MongoDB e as mudanças de memória não formam transação atômica; inicialização/reconstrução é a recuperação definida para falha do processo. O controle otimista evita sobrescrita de edição concorrente, mas escritas diretas externas ao serviço exigem reinício/reconstrução dos índices.
 
 ## 5. Riak: Carrinho
 
@@ -261,6 +264,7 @@ A validade lógica é de 48 horas desde `criadoEm`; alterações não renovam `e
 - A versão local e a comparação de ID/versão evitam atualizações obsoletas observadas por uma instância.
 - Conflito: não mesclar automaticamente itens concorrentes. Reler e reaplicar a intenção ou devolver conflito explícito (HTTP 409) para o cliente resolver.
 - O lock em memória não coordena múltiplas instâncias. Vclock, política do bucket e estratégia de resolução precisam ser testados em Riak real antes de alegar proteção distribuída.
+- A lista `eventosPendentesMetricas` no agregado é uma outbox Riak: o evento guarda UUID e instante antes da tentativa Cassandra; novas leituras repetem a mesma operação idempotente e removem a pendência após confirmação.
 
 ### 5.4 Indisponibilidade
 
@@ -395,7 +399,7 @@ Não existe transação distribuída implícita entre MongoDB, Riak e Cassandra.
 | Fluxo | Ordem/contrato | Falha parcial e recuperação |
 |---|---|---|
 | Produto + índices ED | Confirmar gravação MongoDB; depois atualizar ABB e Hash | Se índice falhar após commit, bloquear uso inconsistente e reconstruir ambos do MongoDB; não simular rollback confirmado no banco. |
-| Ação no carrinho + evento | Primeiro confirmar a mutação do Carrinho no Riak; depois gravar o Evento com `operacaoId` estável | Se evento falhar, indicar que o carrinho foi salvo e a métrica está pendente. Um retry deve passar pela futura deduplicação; reutilizar `operacaoId` sem mecanismo efetivo não basta para garantir uma única contagem. |
+| Ação no carrinho + evento | Persistir a mutação e a outbox no Riak; gravar o Evento com UUID e instante estáveis; limpar a outbox após confirmação Cassandra | Se evento falhar, informar que carrinho foi salvo e tentar novamente no próximo acesso. Cassandra deduplica a mesma operação; a outbox permanece se gravação/reparo falhar. |
 | Evento + métrica diária | Confirmar Evento na tabela própria; atualizar a projeção absoluta na tabela separada em execução agendada | Não há transação geral entre tabelas. Se a projeção falhar, manter o Evento e recalcular na agregação seguinte. Deduplicar pela estratégia da seção 6; substituir totais, nunca incrementar cegamente. |
 | Cliente/Produto + Avaliação | Validar referência e gravar o documento Avaliação separado | Corrida com exclusão de Produto e política de exclusão de Produto/Avaliação ainda precisam ser decididas; não assumir cascata/transação multi-documento. |
 

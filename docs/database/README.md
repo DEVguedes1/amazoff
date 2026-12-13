@@ -15,11 +15,11 @@ O desenho de coleções, documentos, índices, tabelas, chaves, consultas, contr
 
 ## Estado da implementação
 
-- **Riak:** há configuração Docker, repositório HTTP, `CartService`, API e menu de carrinho. O prazo lógico é calculado desde a criação; não é renovado ao editar. Os testes existentes usam servidor HTTP simulado e não comprovam execução contra Riak real.
-- **MongoDB:** a configuração, os repositórios e serviços de Cliente, Produto e Avaliação estão implementados. Os testes cobrem o repositório de Produto com MongoDB local; os demais fluxos ainda precisam de testes de integração com o banco.
-- **Cassandra:** há driver, configuração, criação de tabelas e repositório de eventos/métricas. O funcionamento contra um nó Cassandra ativo ainda não foi validado; testes unitários não comprovam a conexão nem a execução das LWT.
-- **Estruturas de Dados:** ABB, Hash e `EstoqueManager` funcionam em memória; não carregam Produtos do MongoDB nem persistem alterações.
-- **Menus:** somente o carrinho possui menu CLI. Menu e API atuais reutilizam o mesmo `CartService`; os demais serviços ainda precisam ser implementados.
+- **Riak:** configuração Docker, repositório HTTP, `CartService` e menu CLI reutilizam o mesmo serviço. O prazo lógico parte da criação, não renova ao editar, e a outbox persiste eventos pendentes para retry. Os testes usam servidor HTTP simulado; Riak real ainda exige validação.
+- **MongoDB:** Cliente, Produto e Avaliação usam repositórios e serviços Java sem dependência Spring. Produto carrega os documentos nas estruturas ABB/Hash, atualiza os índices após escritas e utiliza versão otimista no MongoDB. O repositório tem teste de integração Mongo local; os outros fluxos têm testes unitários.
+- **Cassandra:** eventos idempotentes têm consulta por produto/dia e operação; métricas diárias são recalculáveis e agendadas a cada cinco minutos. Cassandra ativo e LWT real ainda exigem validação.
+- **Estruturas de Dados:** ABB, Hash encadeada e `EstoqueManager` são manuais. `ProdutoService` reconstrói os índices do catálogo MongoDB e mantém o mesmo produto lógico nas duas estruturas.
+- **Menus:** CLI Java pura separada do servidor HTTP cobre os seis agregados e delega aos serviços usados pela API.
 
 Esta documentação descreve a implementação observada e suas limitações. Riak não foi validado contra serviço ativo nesta auditoria; Cassandra também não estava disponível. Recuperação após reinício, conflitos distribuídos, deduplicação e reparo após falha parcial, expiração/substituição no Riak e particionamento Cassandra dependem de validação prática.
 

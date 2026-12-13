@@ -130,6 +130,25 @@ public class EstoqueManager {
         return produtoHashTable.buscar(id);
     }
 
+    /** Atualiza o mesmo objeto referenciado pela ABB e pela tabela hash. */
+    public boolean atualizarProduto(Produto atualizado) {
+        if (atualizado == null) throw new IllegalArgumentException("Produto obrigatório.");
+        Produto hash = produtoHashTable.buscar(atualizado.getId());
+        Produto arvore = buscaBinaria.buscar(atualizado.getId());
+        if (hash == null && arvore == null) return false;
+        if (hash == null || hash != arvore) throw new IllegalStateException("As estruturas estão inconsistentes.");
+        hash.setNome(atualizado.getNome());
+        hash.setDescricao(atualizado.getDescricao());
+        hash.setPreco(atualizado.getPreco());
+        hash.setCategoria(atualizado.getCategoria());
+        hash.setMarca(atualizado.getMarca());
+        hash.setImagem(atualizado.getImagem());
+        hash.setEstoque(atualizado.getEstoque());
+        hash.setQuantidadeVendida(atualizado.getQuantidadeVendida());
+        hash.setVersao(atualizado.getVersao());
+        return true;
+    }
+
     /**
      * Remove o produto das duas estruturas.
      */

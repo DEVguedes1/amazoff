@@ -10,7 +10,6 @@ import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Updates;
 import org.bson.Document;
 import org.bson.types.Decimal128;
-import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +17,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.Date;
 
-@Repository
 public class ProdutoRepository {
 
     private final MongoCollection<Document> collection;
@@ -26,6 +24,7 @@ public class ProdutoRepository {
     public ProdutoRepository(MongoDatabase database) {
         this.collection = database.getCollection("produtos", Document.class);
         this.collection.createIndex(new Document("categoria", 1));
+        this.collection.createIndex(new Document("estoque", 1));
     }
 
     private void validarId(String id) {
@@ -64,6 +63,7 @@ public class ProdutoRepository {
                 .append("imagem", produto.getImagem())
                 .append("estoque", produto.getEstoque())
                 .append("quantidadeVendida", produto.getQuantidadeVendida())
+                .append("versao", produto.getVersao())
                 .append("criadoEm", produto.getCriadoEm() == null ? null : Date.from(produto.getCriadoEm()));
     }
 
@@ -94,6 +94,14 @@ public class ProdutoRepository {
         return collection.find().into(new ArrayList<>());
     }
 
+    public List<Document> listar(String categoria, Boolean disponivel) {
+        var filtros = new ArrayList<org.bson.conversions.Bson>();
+        if (categoria != null && !categoria.isBlank()) filtros.add(Filters.eq("categoria", categoria));
+        if (disponivel != null) filtros.add(disponivel ? Filters.gt("estoque", 0) : Filters.eq("estoque", 0));
+        return (filtros.isEmpty() ? collection.find() : collection.find(Filters.and(filtros)))
+                .sort(new Document("_id", 1)).into(new ArrayList<>());
+    }
+
     public Document removerPorId(String id) {
         validarId(id);
 
@@ -101,6 +109,10 @@ public class ProdutoRepository {
     }
 
     public Document atualizar(String id, Produto produto) {
+        return atualizar(id, produto, produto.getVersao());
+    }
+
+    public Document atualizar(String id, Produto produto, long versaoEsperada) {
         validarId(id);
         Objects.requireNonNull(produto, "O produto não pode ser nulo.");
 
@@ -109,14 +121,18 @@ public class ProdutoRepository {
         }
 
         return collection.findOneAndUpdate(
-                Filters.eq("_id", id),
+                Filters.and(Filters.eq("_id", id),
+                        versaoEsperada == 0
+                                ? Filters.or(Filters.eq("versao", 0), Filters.exists("versao", false))
+                                : Filters.eq("versao", versaoEsperada)),
                 Updates.combine(
                         Updates.set("nome", produto.getNome()),
                         Updates.set("descricao", produto.getDescricao()),
                         Updates.set("preco", produto.getPreco() == null ? null : new Decimal128(produto.getPreco())),
                         Updates.set("categoria", produto.getCategoria()),
                         Updates.set("marca", produto.getMarca()),
-                        Updates.set("imagem", produto.getImagem())
+                        Updates.set("imagem", produto.getImagem()),
+                        Updates.inc("versao", 1)
                 ),
                 new FindOneAndUpdateOptions()
                         .returnDocument(ReturnDocument.AFTER)
@@ -132,7 +148,7 @@ public class ProdutoRepository {
                         Filters.eq("_id", id),
                         Filters.gte("estoque", quantidade)
                 ),
-                Updates.inc("estoque", -quantidade),
+                Updates.combine(Updates.inc("estoque", -quantidade), Updates.inc("versao", 1)),
                 new FindOneAndUpdateOptions()
                         .returnDocument(ReturnDocument.AFTER)
         );
@@ -144,7 +160,7 @@ public class ProdutoRepository {
 
         return collection.findOneAndUpdate(
                 Filters.eq("_id", id),
-                Updates.inc("estoque", quantidade),
+                Updates.combine(Updates.inc("estoque", quantidade), Updates.inc("versao", 1)),
                 new FindOneAndUpdateOptions()
                         .returnDocument(ReturnDocument.AFTER)
         );
@@ -155,7 +171,7 @@ public class ProdutoRepository {
         if (quantidade < 0) throw new IllegalArgumentException("O estoque não pode ser negativo.");
         return collection.findOneAndUpdate(
                 Filters.eq("_id", id),
-                Updates.set("estoque", quantidade),
+                Updates.combine(Updates.set("estoque", quantidade), Updates.inc("versao", 1)),
                 new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER)
         );
     }
@@ -171,7 +187,8 @@ public class ProdutoRepository {
                 ),
                 Updates.combine(
                         Updates.inc("estoque", -quantidade),
-                        Updates.inc("quantidadeVendida", quantidade)
+                        Updates.inc("quantidadeVendida", quantidade),
+                        Updates.inc("versao", 1)
                 ),
                 new FindOneAndUpdateOptions()
                         .returnDocument(ReturnDocument.AFTER)
