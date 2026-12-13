@@ -1,11 +1,11 @@
 package com.amazoff.amazoff_backend.cart;
 
 import com.amazoff.amazoff_backend.model.Carrinho;
+import com.amazoff.amazoff_backend.exception.AplicacaoException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -68,9 +68,9 @@ class CartServiceTest {
         assertEquals("opaque-clock", writeClock);
         assertEquals(created.expiraEm(), edited.expiraEm());
         assertEquals(3, edited.itens().getFirst().quantidade());
-        assertEquals(409, assertThrows(ResponseStatusException.class,
+        assertEquals(409, assertThrows(AplicacaoException.class,
                 () -> service.substituir("cliente-1", update(created.id(), created.versao(), 4)))
-                .getStatusCode().value());
+                .getCodigo());
 
         var empty = service.substituir("cliente-1", new CartService.Update(edited.id(), edited.versao(), List.of()));
         assertTrue(empty.itens().isEmpty());
@@ -85,9 +85,9 @@ class CartServiceTest {
         stored = json.writeValueAsString(expired);
 
         assertNull(service.buscar("cliente-1").id());
-        assertEquals(409, assertThrows(ResponseStatusException.class,
+        assertEquals(409, assertThrows(AplicacaoException.class,
                 () -> service.substituir("cliente-1", update(created.id(), created.versao(), 4)))
-                .getStatusCode().value());
+                .getCodigo());
         var recreated = service.substituir("cliente-1", update(null, 0, 5));
         assertNotEquals(created.id(), recreated.id());
         assertEquals("opaque-clock", writeClock);
@@ -117,8 +117,8 @@ class CartServiceTest {
 
     @Test
     void rejeitaChavesEItensInvalidos() {
-        assertEquals(400, assertThrows(ResponseStatusException.class,
-                () -> service.buscar("cliente com espaço")).getStatusCode().value());
+        assertEquals(400, assertThrows(AplicacaoException.class,
+                () -> service.buscar("cliente com espaço")).getCodigo());
 
         var invalidLines = new ArrayList<List<CartService.Line>>();
         invalidLines.add(null);
@@ -136,9 +136,9 @@ class CartServiceTest {
         invalidLines.add(tooMany);
 
         for (List<CartService.Line> lines : invalidLines) {
-            assertEquals(400, assertThrows(ResponseStatusException.class,
+            assertEquals(400, assertThrows(AplicacaoException.class,
                     () -> service.substituir("cliente-1", new CartService.Update(null, 0, lines)))
-                    .getStatusCode().value());
+                    .getCodigo());
         }
     }
 

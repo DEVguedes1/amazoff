@@ -10,7 +10,6 @@ import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Updates;
 import org.bson.Document;
 import org.bson.types.Decimal128;
-import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +17,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.Date;
 
-@Repository
 public class ProdutoRepository {
 
     private final MongoCollection<Document> collection;
@@ -26,6 +24,7 @@ public class ProdutoRepository {
     public ProdutoRepository(MongoDatabase database) {
         this.collection = database.getCollection("produtos", Document.class);
         this.collection.createIndex(new Document("categoria", 1));
+        this.collection.createIndex(new Document("estoque", 1));
     }
 
     private void validarId(String id) {
@@ -92,6 +91,14 @@ public class ProdutoRepository {
 
     public List<Document> listarTodos() {
         return collection.find().into(new ArrayList<>());
+    }
+
+    public List<Document> listar(String categoria, Boolean disponivel) {
+        var filtros = new ArrayList<org.bson.conversions.Bson>();
+        if (categoria != null && !categoria.isBlank()) filtros.add(Filters.eq("categoria", categoria));
+        if (disponivel != null) filtros.add(disponivel ? Filters.gt("estoque", 0) : Filters.eq("estoque", 0));
+        return (filtros.isEmpty() ? collection.find() : collection.find(Filters.and(filtros)))
+                .sort(new Document("_id", 1)).into(new ArrayList<>());
     }
 
     public Document removerPorId(String id) {

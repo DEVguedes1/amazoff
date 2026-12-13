@@ -3,15 +3,13 @@ package com.amazoff.amazoff_backend.repository;
 import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
 import com.amazoff.amazoff_backend.model.EventoMetricaProduto;
 import com.amazoff.amazoff_backend.model.MetricaDiariaProduto;
+import com.amazoff.amazoff_backend.exception.ConflitoException;
+import com.amazoff.amazoff_backend.exception.InfraestruturaException;
 import com.datastax.oss.driver.api.core.CqlSession;
 import com.datastax.oss.driver.api.core.CqlSessionBuilder;
 import com.datastax.oss.driver.api.core.cql.Row;
 import com.datastax.oss.driver.api.core.type.codec.ExtraTypeCodecs;
 import com.datastax.oss.driver.api.core.CqlIdentifier;
-import jakarta.annotation.PreDestroy;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Repository;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.net.InetSocketAddress;
 import java.time.Instant;
@@ -21,17 +19,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-
-@Repository
-public class CassandraEventoRepository {
+public class CassandraEventoRepository implements AutoCloseable {
     private final String host;
     private final int port;
     private final String localDatacenter;
     private volatile CqlSession sessao;
 
-    public CassandraEventoRepository(@Value("${amazoff.cassandra.contact-point:127.0.0.1:9042}") String contactPoint,
-                                     @Value("${amazoff.cassandra.local-datacenter:datacenter1}") String localDatacenter) {
+    public CassandraEventoRepository(String contactPoint, String localDatacenter) {
         String[] partes = contactPoint.split(":", 2);
         this.host = partes[0]; this.port = partes.length == 2 ? Integer.parseInt(partes[1]) : 9042;
         this.localDatacenter = localDatacenter;
@@ -52,8 +46,7 @@ public class CassandraEventoRepository {
                     && event.getOcorridoEm().equals(existing.getInstant("ocorrido_em"))
                     && event.getTipo().name().equals(existing.getString("tipo"))
                     && event.getQuantidadeUnidades() == existing.getLong("quantidade_unidades");
-            if (!same) throw new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
-                    "Este operacaoId já foi usado com conteúdo diferente.");
+            if (!same) throw new ConflitoException("Este operacaoId já foi usado com conteúdo diferente.");
         }
         sessaoAtual.execute("INSERT INTO eventos_produto (produto_id, dia_utc, ocorrido_em, operacao_id, evento_id, tipo, quantidade_unidades) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 event.getProdutoId(), day, event.getOcorridoEm(), operationId, event.getId(), event.getTipo().name(), event.getQuantidadeUnidades());
@@ -105,10 +98,10 @@ public class CassandraEventoRepository {
         }
     }
 
-    @PreDestroy public void encerrar() { if (sessao != null) sessao.close(); }
+    @Override public void close() { if (sessao != null) sessao.close(); }
 
-    private ResponseStatusException unavailable(String message, Throwable cause) {
-        return cause == null ? new ResponseStatusException(SERVICE_UNAVAILABLE, message)
-                : new ResponseStatusException(SERVICE_UNAVAILABLE, message, cause);
+    private InfraestruturaException unavailable(String message, Throwable cause) {
+        return cause == null ? new InfraestruturaException(message)
+                : new InfraestruturaException(message, cause);
     }
 }

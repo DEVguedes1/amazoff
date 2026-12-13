@@ -1,8 +1,8 @@
 package com.amazoff.amazoff_backend.exception;
 
-public class RegraNegocioException extends RuntimeException {
+public class RegraNegocioException extends AplicacaoException {
 
     public RegraNegocioException(String mensagem) {
-        super(mensagem);
+        super(400, mensagem);
     }
 }

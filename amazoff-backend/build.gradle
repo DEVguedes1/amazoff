@@ -51,3 +51,11 @@ tasks.withType(Test).configureEach {
 tasks.named('bootRun') {
     standardInput = System.in
 }
+
+tasks.register('cli', JavaExec) {
+    group = 'application'
+    description = 'Inicia os menus CLI do Amazoff sem subir o servidor HTTP.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.amazoff.amazoff_backend.CliApplication'
+    standardInput = System.in
+}

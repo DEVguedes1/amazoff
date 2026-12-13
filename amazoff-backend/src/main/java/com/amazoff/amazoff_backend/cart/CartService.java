@@ -5,9 +5,11 @@ import com.amazoff.amazoff_backend.model.Enum.Status;
 import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
 import com.amazoff.amazoff_backend.model.ItemCarrinho;
 import com.amazoff.amazoff_backend.service.EventoMetricaService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import com.amazoff.amazoff_backend.service.ProdutoService;
+import com.amazoff.amazoff_backend.exception.ConflitoException;
+import com.amazoff.amazoff_backend.exception.InfraestruturaException;
+import com.amazoff.amazoff_backend.exception.RegraNegocioException;
+import com.amazoff.amazoff_backend.model.Produto;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -19,29 +21,31 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.CONFLICT;
-
-@Service
 public class CartService {
     private static final Duration TTL = Duration.ofHours(48);
 
     private final RiakCartRepository repositorio;
     private final EventoMetricaService eventoMetricaService;
+    private final ProdutoService produtoService;
     private final Clock clock = Clock.systemUTC();
     private final List<Object> locks =
             IntStream.range(0, 64).mapToObj(i -> new Object()).toList();
 
     // Mantém compatibilidade com os testes e usos sem Cassandra.
     public CartService(RiakCartRepository repositorio) {
-        this(repositorio, null);
+        this(repositorio, null, null);
     }
 
-    @Autowired
     public CartService(RiakCartRepository repositorio,
                        EventoMetricaService eventoMetricaService) {
+        this(repositorio, eventoMetricaService, null);
+    }
+
+    public CartService(RiakCartRepository repositorio, EventoMetricaService eventoMetricaService,
+                       ProdutoService produtoService) {
         this.repositorio = repositorio;
         this.eventoMetricaService = eventoMetricaService;
+        this.produtoService = produtoService;
     }
 
     public record Line(String produtoId, int quantidade, BigDecimal precoUnitario,
@@ -76,7 +80,7 @@ public class CartService {
         validarChave(clienteId);
 
         if (update == null) {
-            throw new ResponseStatusException(BAD_REQUEST, "Atualização inválida.");
+            throw new RegraNegocioException("Atualização inválida.");
         }
 
         validarItens(update.itens());
@@ -91,10 +95,7 @@ public class CartService {
 
             if (!Objects.equals(atual.id(), update.id())
                     || atual.versao() != update.versao()) {
-                throw new ResponseStatusException(
-                        CONFLICT,
-                        "O carrinho mudou ou expirou. Confira os itens e tente novamente."
-                );
+                throw new ConflitoException("O carrinho mudou ou expirou. Confira os itens e tente novamente.");
             }
 
             if (atual.itens().equals(update.itens())) {
@@ -117,12 +118,11 @@ public class CartService {
                         .filter(anterior ->
                                 anterior.getProdutoId().equals(linha.produtoId()))
                         .findFirst()
-                        .orElseGet(() -> new ItemCarrinho(
-                                linha.produtoId(),
-                                linha.quantidade(),
-                                linha.precoUnitario(),
-                                linha.nomeProdutoCapturado()
-                        ));
+                        .orElseGet(() -> {
+                            Line capturada = capturarProduto(linha);
+                            return new ItemCarrinho(capturada.produtoId(), capturada.quantidade(),
+                                    capturada.precoUnitario(), capturada.nomeProdutoCapturado());
+                        });
 
                 item.setQuantidade(linha.quantidade());
                 item.setSelecionado(linha.selecionado());
@@ -139,9 +139,7 @@ public class CartService {
             // Registra o evento somente após a gravação no Riak.
             if (update.tipoEvento() != null) {
                 if (eventoMetricaService == null) {
-                    throw new IllegalStateException(
-                            "Serviço de métricas Cassandra não configurado."
-                    );
+                    throw new InfraestruturaException("Serviço de métricas Cassandra não configurado.");
                 }
 
                 eventoMetricaService.registrar(
@@ -155,6 +153,15 @@ public class CartService {
 
             return criarResumo(carrinho);
         }
+    }
+
+    private Line capturarProduto(Line linha) {
+        if (produtoService == null) return linha;
+        Produto produto = produtoService.buscarPorId(linha.produtoId());
+        if (produto.getPreco() == null || produto.getPreco().signum() < 0) {
+            throw new RegraNegocioException("Produto sem preço válido para inclusão no carrinho.");
+        }
+        return new Line(linha.produtoId(), linha.quantidade(), produto.getPreco(), produto.getNome(), linha.selecionado());
     }
 
     private void validarEvento(Update update) {
@@ -174,19 +181,13 @@ public class CartService {
                 || (update.tipoEvento() != TipoEvento.ADICAO
                 && update.tipoEvento() != TipoEvento.REMOCAO)
                 || !uuidProdutoCanonico(update.produtoId())) {
-            throw new ResponseStatusException(
-                    BAD_REQUEST,
-                    "Dados da operação de métricas inválidos."
-            );
+            throw new RegraNegocioException("Dados da operação de métricas inválidos.");
         }
 
         try {
             UUID.fromString(update.operacaoId());
         } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(
-                    BAD_REQUEST,
-                    "Identificador da operação inválido."
-            );
+            throw new RegraNegocioException("Identificador da operação inválido.");
         }
     }
 
@@ -219,19 +220,13 @@ public class CartService {
 
     private void validarChave(String chave) {
         if (chave == null || !chave.matches("[A-Za-z0-9_-]{1,80}")) {
-            throw new ResponseStatusException(
-                    BAD_REQUEST,
-                    "Identificador de cliente inválido."
-            );
+            throw new RegraNegocioException("Identificador de cliente inválido.");
         }
     }
 
     private void validarItens(List<Line> itens) {
         if (itens == null || itens.size() > 200) {
-            throw new ResponseStatusException(
-                    BAD_REQUEST,
-                    "O carrinho aceita até 200 produtos distintos."
-            );
+            throw new RegraNegocioException("O carrinho aceita até 200 produtos distintos.");
         }
 
         var identificadores = new HashSet<String>();
@@ -252,10 +247,7 @@ public class CartService {
                     || item.nomeProdutoCapturado() == null
                     || item.nomeProdutoCapturado().isBlank()
                     || item.nomeProdutoCapturado().length() > 300) {
-                throw new ResponseStatusException(
-                        BAD_REQUEST,
-                        "Item, quantidade ou preço inválido."
-                );
+                throw new RegraNegocioException("Item, quantidade ou preço inválido.");
             }
         }
     }

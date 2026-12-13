@@ -5,14 +5,12 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
 import org.bson.Document;
-import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-@Repository
 public class AvaliacaoRepository {
     private final MongoCollection<Document> collection;
     public AvaliacaoRepository(MongoDatabase database) {
