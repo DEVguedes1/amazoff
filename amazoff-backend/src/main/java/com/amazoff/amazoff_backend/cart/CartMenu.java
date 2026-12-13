@@ -6,6 +6,7 @@ import com.amazoff.amazoff_backend.service.ProdutoService;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import java.util.UUID;
 
@@ -19,12 +20,7 @@ public class CartMenu {
         this.produtos = produtos;
     }
 
-    public void interagir(Scanner input) {
-            System.out.print("ID do cliente: ");
-            if (!input.hasNextLine()) return;
-
-            String client = input.nextLine().trim();
-
+    public void interagir(Scanner input, String client) {
             while (true) {
                 System.out.println(
                         "\n========== AMAZOFF =========="
@@ -32,6 +28,8 @@ public class CartMenu {
                                 + "\n2. Adicionar produto"
                                 + "\n3. Alterar quantidade"
                                 + "\n4. Remover produto"
+                                + "\n5. Alternar seleção"
+                                + "\n6. Limpar carrinho"
                                 + "\n0. Voltar"
                 );
 
@@ -45,7 +43,12 @@ public class CartMenu {
                     switch (option) {
                         case "1" -> consultarCarrinho(client);
 
-                        case "2", "3", "4" -> {
+                        case "6" -> {
+                            var atual = service.buscar(client);
+                            if ("s".equalsIgnoreCase(read(input, "Remover todos os itens? s/N")))
+                                service.substituir(client, new CartService.Update(atual.id(), atual.versao(), List.of()));
+                        }
+                        case "2", "3", "4", "5" -> {
                             var current = service.buscar(client);
                             edit(input, client, current, option);
                         }
@@ -72,7 +75,8 @@ public class CartMenu {
 
         current.itens().forEach(line ->
                 System.out.printf(
-                        "%s | %s x %d | unitário: %s%n",
+                        "[%s] %s | %s x %d | unitário: %s%n",
+                        line.selecionado() ? "x" : " ",
                         line.produtoId(),
                         line.nomeProdutoCapturado(),
                         line.quantidade(),
@@ -80,6 +84,9 @@ public class CartMenu {
                 )
         );
 
+        System.out.println("Total selecionado: " + current.itens().stream().filter(CartService.Line::selecionado)
+                .map(i -> i.precoUnitario().multiply(BigDecimal.valueOf(i.quantidade())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
         if (current.itens().isEmpty()) {
             System.out.println("Carrinho vazio.");
         }
@@ -107,7 +114,11 @@ public class CartMenu {
 
         CartService.Update update;
 
-        if ("4".equals(option)) {
+        if ("5".equals(option)) {
+            lines.set(lines.indexOf(existing), new CartService.Line(product, existing.quantidade(),
+                    existing.precoUnitario(), existing.nomeProdutoCapturado(), !existing.selecionado()));
+            update = new CartService.Update(current.id(), current.versao(), lines);
+        } else if ("4".equals(option)) {
             lines.remove(existing);
 
             update = new CartService.Update(
@@ -129,12 +140,9 @@ public class CartMenu {
                 throw new IllegalArgumentException();
             }
 
-            Produto catalogo = existing == null && "2".equals(option)
-                    ? produtos.buscarPorId(product) : null;
-            String name = existing == null ? catalogo.getNome() : existing.nomeProdutoCapturado();
-            BigDecimal price = existing == null ? catalogo.getPreco() : existing.precoUnitario();
-
-            long quantidadeAdicionada = quantity;
+            Produto cadastro = produtos.buscarPorId(product);
+            String name = existing == null ? cadastro.getNome() : existing.nomeProdutoCapturado();
+            BigDecimal price = existing == null ? cadastro.getPreco() : existing.precoUnitario();
 
             if ("2".equals(option) && existing != null) {
                 quantity = Math.addExact(
@@ -143,6 +151,7 @@ public class CartMenu {
                 );
             }
 
+            if (quantity > cadastro.getEstoque()) throw new IllegalArgumentException("Estoque insuficiente.");
             var line = new CartService.Line(
                     product,
                     quantity,
@@ -157,24 +166,11 @@ public class CartMenu {
                 lines.set(lines.indexOf(existing), line);
             }
 
-            if ("2".equals(option)) {
-                update = new CartService.Update(
-                        current.id(),
-                        current.versao(),
-                        lines,
-                        UUID.randomUUID().toString(),
-                        TipoEvento.ADICAO,
-                        product,
-                        quantidadeAdicionada
-                );
-
-            } else {
-                update = new CartService.Update(
-                        current.id(),
-                        current.versao(),
-                        lines
-                );
-            }
+            long delta = quantity - (existing == null ? 0L : existing.quantidade());
+            if (delta == 0) return;
+            update = new CartService.Update(current.id(), current.versao(), lines,
+                    UUID.randomUUID().toString(), delta > 0 ? TipoEvento.ADICAO : TipoEvento.REMOCAO,
+                    product, Math.abs(delta));
         }
 
         service.substituir(client, update);

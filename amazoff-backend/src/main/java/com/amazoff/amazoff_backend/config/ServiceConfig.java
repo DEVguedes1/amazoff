@@ -36,8 +36,8 @@ public class ServiceConfig {
     }
     @Bean public ProdutoService produtoService(ProdutoRepository repository) { return new ProdutoService(repository); }
     @Bean public ClienteService clienteService(ClienteRepository repository) { return new ClienteService(repository); }
-    @Bean public AvaliacaoService avaliacaoService(AvaliacaoRepository repository, ProdutoService produtos) {
-        return new AvaliacaoService(repository, produtos);
+    @Bean public AvaliacaoService avaliacaoService(AvaliacaoRepository repository, ProdutoService produtos, ClienteService clientes) {
+        return new AvaliacaoService(repository, produtos, clientes);
     }
     @Bean public EventoMetricaService eventoMetricaService(CassandraEventoRepository repository, ProdutoService produtos) {
         return new EventoMetricaService(repository, produtos);

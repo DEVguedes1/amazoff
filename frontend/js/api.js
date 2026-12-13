@@ -5,7 +5,7 @@
     async function request(path, options) {
         let response;
         try {
-            response = await fetch(base + path, Object.assign({ headers: { Accept: 'application/json' } }, options || {}));
+            response = await fetch(base + path, Object.assign({ credentials: 'include', headers: { Accept: 'application/json' } }, options || {}));
         } catch (_) {
             throw new Error('Não foi possível conectar ao backend AmazOFF.');
         }
@@ -36,11 +36,13 @@
             vender: (id, quantidade) => request('/produtos/' + encodeURIComponent(id) + '/vendas', json('POST', { quantidade: quantidade }))
         },
         avaliacoes: {
+            porCliente: id => request('/avaliacoes?autorId=' + encodeURIComponent(id)),
             listar: id => request('/avaliacoes?produtoId=' + encodeURIComponent(id)),
             cadastrar: dados => request('/avaliacoes', json('POST', dados))
         },
         clientes: {
             cadastrar: dados => request('/clientes', json('POST', dados)),
+            sair: () => request('/clientes/sessao', { method: 'DELETE' }),
             autenticar: dados => request('/clientes/sessao', json('POST', dados)),
             buscar: id => request('/clientes/' + encodeURIComponent(id)),
             atualizar: (id, dados) => request('/clientes/' + encodeURIComponent(id), json('PUT', dados)),

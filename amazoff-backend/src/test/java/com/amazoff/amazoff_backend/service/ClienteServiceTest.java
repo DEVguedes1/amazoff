@@ -18,6 +18,13 @@ class ClienteServiceTest {
     private final ClienteService service = new ClienteService(repository);
 
     @Test
+    void rejeitaEnderecoNuloSemGravar() {
+        assertThrows(RegraNegocioException.class, () -> service.cadastrar("Ana", "ana@example.com",
+                "senha-segura", null, java.util.Collections.singletonList(null)));
+        verify(repository, never()).salvar(any());
+    }
+
+    @Test
     void cadastraClienteComHashEEnderecosSemExporSenha() {
         when(repository.existeEmail("ana@example.com", null)).thenReturn(false);
         when(repository.salvar(any(Cliente.class))).thenAnswer(call -> call.getArgument(0));

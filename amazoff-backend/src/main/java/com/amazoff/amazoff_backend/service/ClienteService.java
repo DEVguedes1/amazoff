@@ -73,6 +73,48 @@ public class ClienteService {
         return repository.salvar(cliente);
     }
 
+    public List<Endereco> listarEnderecos(String clienteId) {
+        return List.copyOf(buscar(clienteId).getEnderecos());
+    }
+
+    public Cliente adicionarEndereco(String clienteId, Endereco novo) {
+        if (novo == null) throw new RegraNegocioException("Informe o endereço.");
+        Cliente cliente = buscar(clienteId);
+        var lista = new ArrayList<>(cliente.getEnderecos());
+        novo.setId(new Endereco().getId());
+        lista.add(novo);
+        return salvarEnderecos(cliente, lista);
+    }
+
+    public Cliente atualizarEndereco(String clienteId, String id, Endereco novo) {
+        if (novo == null) throw new RegraNegocioException("Informe o endereço.");
+        Cliente cliente = buscar(clienteId);
+        var lista = new ArrayList<>(cliente.getEnderecos());
+        novo.setId(id);
+        lista.set(indiceEndereco(lista, id), novo);
+        return salvarEnderecos(cliente, lista);
+    }
+
+    public Cliente removerEndereco(String clienteId, String id) {
+        Cliente cliente = buscar(clienteId);
+        var lista = new ArrayList<>(cliente.getEnderecos());
+        lista.remove(indiceEndereco(lista, id));
+        return salvarEnderecos(cliente, lista);
+    }
+
+    private int indiceEndereco(List<Endereco> lista, String id) {
+        for (int i = 0; i < lista.size(); i++) {
+            if (id != null && id.equals(lista.get(i).getId())) return i;
+        }
+        throw new RecursoNaoEncontradoException("Endereço não encontrado.");
+    }
+
+    private Cliente salvarEnderecos(Cliente cliente, List<Endereco> lista) {
+        cliente.setEnderecos(validarEnderecos(lista));
+        cliente.setAtualizadoEm(Instant.now());
+        return repository.salvar(cliente);
+    }
+
     public void remover(String id) {
         if (id == null || id.isBlank()) throw new RegraNegocioException("ID do cliente é obrigatório.");
         if (repository.remover(id) == null) throw new RecursoNaoEncontradoException("Cliente não encontrado: " + id);
@@ -90,13 +132,16 @@ public class ClienteService {
         ArrayList<Endereco> result = new ArrayList<>();
         if (enderecos == null) return result;
         if (enderecos.size() > 20) throw new RegraNegocioException("O cliente pode ter no máximo 20 endereços.");
-        long defaults = enderecos.stream().filter(Endereco::isPadrao).count();
+        var ids = new java.util.HashSet<String>();
+        long defaults = enderecos.stream().filter(java.util.Objects::nonNull).filter(Endereco::isPadrao).count();
         if (defaults > 1) throw new RegraNegocioException("Somente um endereço pode ser padrão.");
         for (Endereco e : enderecos) {
             if (e == null || estaEmBranco(e.getDestinatario()) || estaEmBranco(e.getRua()) || estaEmBranco(e.getNumero()) || estaEmBranco(e.getBairro())
                     || estaEmBranco(e.getCidade()) || estaEmBranco(e.getEstado()) || estaEmBranco(e.getCodigoPostal()) || estaEmBranco(e.getPais())) {
                 throw new RegraNegocioException("Endereço exige destinatário, rua, número, bairro, cidade, estado, código postal e país.");
             }
+            if (estaEmBranco(e.getId())) e.setId(new Endereco().getId());
+            if (!ids.add(e.getId())) throw new RegraNegocioException("Identificador de endereço repetido.");
             result.add(e);
         }
         return result;

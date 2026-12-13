@@ -70,7 +70,23 @@ public class EventoMetricaService {
         return result;
     }
 
+    // Reaplica a projeção dos eventos originais, sem criar novos eventos.
+    public long reprocessarEventos(String produtoId, LocalDate inicio, LocalDate fim) {
+        validarUuid(produtoId, true);
+        if (inicio == null || fim == null || fim.isBefore(inicio) || ChronoUnit.DAYS.between(inicio, fim) > 365)
+            throw new RegraNegocioException("Informe um intervalo válido de até 366 dias.");
+        produtos.buscarPorId(produtoId);
+        long total = 0;
+        for (long i = 0; i <= ChronoUnit.DAYS.between(inicio, fim); i++) {
+            var dia = reconstruir(produtoId, inicio.plusDays(i));
+            total += dia.getVisualizacoes() + dia.getAdicoesCarrinho() + dia.getRemocoesCarrinho();
+        }
+        return total;
+    }
+
     public MetricaDiariaProduto reconstruir(String produtoId, LocalDate dia) {
+        validarUuid(produtoId, true);
+        if (dia == null) throw new RegraNegocioException("Dia UTC é obrigatório.");
         int indiceTrava = Math.floorMod(
                 (produtoId + ":" + dia).hashCode(),
                 partitionLocks.length

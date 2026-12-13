@@ -48,15 +48,19 @@ class CliMenuTest {
 
     @Test void selecionaRiakEVoltaSemReiniciar() {
         CartMenu carrinho = mock(CartMenu.class);
+        ClienteService clientes = mock(ClienteService.class);
+        var cliente = new com.amazoff.amazoff_backend.model.Cliente();
+        cliente.setId("cliente-1");
+        when(clientes.autenticar("a@b.com", "senha123")).thenReturn(cliente);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         PrintStream original = System.out;
         try {
             System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
-            new CliMenu(mock(ClienteService.class), mock(ProdutoService.class), mock(AvaliacaoService.class),
+            new CliMenu(clientes, mock(ProdutoService.class), mock(AvaliacaoService.class),
                     mock(EventoMetricaService.class), carrinho)
-                    .interagir(new Scanner("2\n0\n"));
+                    .interagir(new Scanner("2\n1\n1\n2\na@b.com\nsenha123\n0\n0\n2\n4\n2\n0\n"));
         } finally { System.setOut(original); }
-        verify(carrinho).interagir(any(Scanner.class));
+        verify(carrinho, only()).interagir(any(Scanner.class), eq("cliente-1"));
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("Banco de dados"));
     }
 

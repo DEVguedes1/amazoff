@@ -10,10 +10,12 @@ Com Windows: `gradlew.bat cli`. O comando requer as configurações e bancos cor
 
 O menu principal oferece MongoDB (Cliente, Produto/Catálogo e Review/Avaliação), Riak KV (Carrinho) e Apache Cassandra (EventoMetricaProduto e MetricaDiariaProduto). Os submenus aceitam retorno sem reiniciar o processo. O carrinho persiste por chave de cliente, com versão, expiração lógica de 48 horas e outbox Riak para repetir o mesmo evento se Cassandra estiver indisponível. Novos itens usam preço e nome lidos do catálogo MongoDB.
 
-Limitações alinhadas ao backend atual:
+Autentique-se em MongoDB → Cliente → Autenticar. A sessão permite gerenciar endereços por ID, publicar avaliações e abrir o carrinho do cliente. A opção 4 do menu principal encerra a sessão. As avaliações podem ser consultadas por produto ou cliente. Avaliações antigas sem autor continuam disponíveis por produto.
 
-- Reviews não armazenam autoria nem possuem consulta por cliente.
+Em Cassandra → EventoMetricaProduto, a opção 5 reprocessa até 366 dias UTC, incluindo as duas datas, sem inserir novamente os eventos.
+
+Observações sobre a persistência
+
 - Eventos Cassandra podem ser consultados por produto e dia, intervalo de dias ou UUID da operação; não há consulta de intervalo horário dentro de uma partição.
-- Reviews não identificam autor, pois não há campo ou vínculo com Cliente no modelo de persistência atual.
 - A compra simulada chama `ProdutoService.registrarVenda`; esse serviço não registra evento Cassandra de compra.
 - A consolidação agendada e o reprocessamento manual chamam `EventoMetricaService.reconstruir` por dia, que substitui a projeção a partir dos eventos persistidos.

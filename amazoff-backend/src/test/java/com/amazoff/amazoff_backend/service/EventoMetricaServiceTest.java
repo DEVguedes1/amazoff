@@ -35,6 +35,21 @@ class EventoMetricaServiceTest {
     }
 
     @Test
+    void reprocessamentoNaoReinsereEventos() {
+        String id = "018f0000-0000-7000-8000-000000000021";
+        LocalDate dia = LocalDate.parse("2025-05-02");
+        var evento = new EventoMetricaProduto("c09d39b4-2d5e-4d10-b356-9899af0ba77b",
+                id, TipoEvento.ADICAO, Instant.parse("2025-05-02T00:30:00Z"), 7);
+        when(repository.listar(id, dia)).thenReturn(List.of(evento));
+        assertEquals(1, service.reprocessarEventos(id, dia, dia));
+        assertEquals(1, service.reprocessarEventos(id, dia, dia));
+        verify(repository, never()).salvarIdempotente(any(), any());
+        verify(repository, times(2)).substituirMetrica(argThat(m -> m.getAdicoesCarrinho() == 1));
+        assertThrows(com.amazoff.amazoff_backend.exception.RegraNegocioException.class,
+                () -> service.reprocessarEventos(id, dia, dia.minusDays(1)));
+    }
+
+    @Test
     void rejeitaProdutoIdQueNaoSejaUuidV7Canonico() {
         assertThrows(RuntimeException.class, () -> service.listar("123", LocalDate.now()));
         verifyNoInteractions(repository);

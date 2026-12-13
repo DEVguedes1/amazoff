@@ -239,7 +239,10 @@
             button.append(document.createTextNode(current ? current.nome.split(' ')[0] : 'Entrar'));
             const menu = document.createElement('div'); menu.className = 'account-menu'; menu.hidden = true;
             (current ? [['Meu perfil', 'perfil.html'], ['Configurações', 'configuracoes.html'], ['Sair', '#logout']] : [['Entrar', '#login'], ['Criar conta', '#register']]).forEach(([label, href]) => {
-                const a = document.createElement('a'); a.textContent = label; a.href = href; a.addEventListener('click', e => { if (href[0] === '#') { e.preventDefault(); menu.hidden = true; if (href === '#logout') { localStorage.removeItem(keys.user); refreshHeader(); location.href = 'index.html'; } else openAuth(href.slice(1)); } }); menu.append(a);
+                const a = document.createElement('a'); a.textContent = label; a.href = href; a.addEventListener('click', async e => { if (href[0] === '#') { e.preventDefault(); menu.hidden = true; if (href === '#logout') {
+                    try { await window.AmazOFF.api.clientes.sair(); }
+                    catch (error) { window.alert(error.message); return; }
+                    localStorage.removeItem(keys.user); refreshHeader(); location.href = 'index.html'; } else openAuth(href.slice(1)); } }); menu.append(a);
             });
             button.addEventListener('click', () => { menu.hidden = !menu.hidden; }); slot.append(button, menu);
         }
