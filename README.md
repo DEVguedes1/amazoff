@@ -24,14 +24,24 @@ docs/architecture/        visão arquitetural
 docs/structures/          ABB e tabela hash
 docs/database/            agregados e persistência poliglota
 docs/api/                 estado/contrato de API, se vier a ser definido
-docs/backlog/             planejamento local de trabalho
+prompts/                  registros históricos de prompts de IA
 ```
 
 A estrutura de diretórios existente foi preservada; a migração alterou o build do módulo Java dentro de `amazoff-backend/` sem reorganizar frontend ou documentação.
 
 ## Build Java
 
-O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2 e toolchain Java 21. As dependências de desenvolvimento e testes estão declaradas em `amazoff-backend/build.gradle`. Esta documentação não afirma que o build ou os testes foram executados nesta atualização.
+O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2 e toolchain Java 21. As dependências de desenvolvimento e testes estão declaradas em `amazoff-backend/build.gradle`. Para executar a suíte, use `cd amazoff-backend && bash gradlew test`.
+
+## Servidor local do frontend
+
+O arquivo `server.js` serve o frontend e encaminha as requisições `/api/*` para o backend Java, usando apenas módulos nativos do Node.js:
+
+```sh
+node server.js
+```
+
+Abra `http://127.0.0.1:3000`. Para escolher outra porta, use `PORT=3001 node server.js`. O backend usa `127.0.0.1:8080` e o Riak usa `127.0.0.1:8098`.
 
 ## Documentos
 
@@ -41,4 +51,45 @@ O projeto Java usa o Gradle Wrapper (`amazoff-backend/gradlew`) com Gradle 9.9.2
 - [Persistência poliglota](docs/database/README.md)
 - [Diagramas](docs/MODELAGEM_MERMAID.md)
 - [Contrato de API](docs/api/README.md)
-- [Backlog local](docs/backlog/README.md)
+
+## Banco de Dados II — Carrinho no Riak
+
+O carrinho da Aplicação Azul usa o Riak KV. O backend guarda o agregado por
+cliente e aplica validade lógica de 48 horas desde a criação; alterações não
+renovam o prazo e carrinhos expirados não podem ser reativados. O bucket lógico
+é `carrinhos`; a implementação atual usa `amazoff_carrinhos`. Consulte [como
+rodar, testar e configurar o carrinho](docs/database/riak-carrinho.md) e a
+[conferência do Compose e configurações-alvo locais](docs/database/ARQUITETURA_PERSISTENCIA.md#configuração-alvo-de-desenvolvimento-local).
+
+Os menus interativos por banco podem ser iniciados separadamente com
+`./gradlew cli` dentro de `amazoff-backend`. Consulte o [guia da CLI](docs/database/cli.md).
+
+O único Compose existente é `compose.riak.yml` e configura somente Riak. MongoDB
+e Cassandra ainda não têm serviços Compose. As portas-alvo e validações
+pendentes estão documentadas na arquitetura de persistência.
+
+## Terminal de Banco de Dados II
+
+Use Java 21, inicie o MongoDB, o Riak e o Cassandra e execute na raiz do projeto
+
+```sh
+cd amazoff-backend
+./gradlew clean test bootJar
+./gradlew cli
+```
+
+A CLI funciona sem servidor HTTP. A opção 0 retorna ao menu anterior ou encerra
+o programa no menu principal. Para a API web, execute `./gradlew bootRun`.
+O cadastro e o login ficam em MongoDB → Clientes. As operações de endereço,
+a publicação de avaliações e o carrinho usam o cliente conectado. A senha
+digitada pode ficar visível no terminal.
+
+- MongoDB permite listar, adicionar, substituir e remover endereços pelo ID dentro do cliente. Para cadastrar um novo endereço padrão, primeiro desmarque o anterior.
+- Em Produtos, cadastre um item com estoque e copie seu ID. Em Avaliações, publique uma nota de 1 a 5 e confira as consultas por produto e por cliente. Avaliações antigas sem autor continuam disponíveis por produto.
+- O carrinho Riak consulta o catálogo para adicionar itens, preserva o preço capturado e soma os itens selecionados. A limpeza exige confirmação. Uma alteração de quantidade gera evento pela diferença. Seleção e limpeza em lote não geram eventos individuais.
+- O menu Cassandra opera em UTC. Reprocessar eventos relê os eventos do período e substitui os totais diários, sem reinserir os eventos. O limite é de 366 dias inclusive. A reconstrução de métricas exibe os totais por dia. Ao repetir, os totais permanecem iguais se a origem não mudar.
+
+Na API, autentique com `POST /api/clientes/sessao` e preserve o cookie de sessão.
+O servidor identifica o autor de `POST /api/avaliacoes` pela sessão. Use
+`GET /api/avaliacoes?autorId=...` ou `GET /api/avaliacoes?produtoId=...` com
+apenas um filtro. Para encerrar a sessão, use `DELETE /api/clientes/sessao`.

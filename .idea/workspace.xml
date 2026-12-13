@@ -4,24 +4,7 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="dea05067-8a33-4e1c-98a6-6fc6c6ba0b81" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/.gitattributes" beforeDir="false" afterPath="$PROJECT_DIR$/amazoff-backend/.gitattributes" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/amazoff-backend/.gitignore" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/.mvn/wrapper/maven-wrapper.properties" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/mvnw" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/mvnw.cmd" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/amazoff-backend/pom.xml" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/AI_PROMPTS.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/AI_PROMPTS.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/MODELAGEM_MERMAID.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/MODELAGEM_MERMAID.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/api/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/api/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/architecture/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/architecture/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/backlog/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/backlog/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/database/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/database/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/structures/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/structures/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/prompts/AI_PROMPTS.md" beforeDir="false" afterPath="$PROJECT_DIR$/prompts/AI_PROMPTS.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/prompts/prompt_inicial.md" beforeDir="false" afterPath="$PROJECT_DIR$/prompts/prompt_inicial.md" afterDir="false" />
-    </list>
+    <list default="true" id="dea05067-8a33-4e1c-98a6-6fc6c6ba0b81" name="Changes" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />

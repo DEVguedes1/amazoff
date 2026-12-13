@@ -28,3 +28,12 @@ target/
 
 ### VS Code ###
 .vscode/
+
+# Gradle
+.gradle/
+**/.gradle/
+build/
+**/build/
+
+# Compiled classes copied by IDEs (Gradle outputs are already ignored above).
+bin/

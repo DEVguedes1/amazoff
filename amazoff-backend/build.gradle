@@ -13,10 +13,15 @@ java {
 }
 
 configurations {
-	developmentOnly
-	runtimeClasspath {
-		extendsFrom developmentOnly
-	}
+    mockitoAgent
+    developmentOnly
+    cliRuntime
+    runtimeClasspath {
+        extendsFrom developmentOnly
+    }
+    developmentOnly {
+        extendsFrom implementation
+    }
 }
 
 repositories {
@@ -25,18 +30,46 @@ repositories {
 
 dependencies {
 	implementation platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+	implementation 'com.github.f4b6a3:uuid-creator:6.1.1'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
-	implementation 'org.springframework.boot:spring-boot-starter-mongodb'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-mongodb-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    mockitoAgent platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+    mockitoAgent('org.mockito:mockito-core') { transitive = false }
+
+    // Driver oficial síncrono do MongoDB para Java
+    implementation("org.mongodb:mongodb-driver-sync:5.2.1")
+	implementation 'org.apache.cassandra:java-driver-core:4.19.4'
+
+    // Runtime isolado da CLI: drivers, Jackson e UUID, sem bibliotecas Spring.
+    cliRuntime platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+    cliRuntime 'com.github.f4b6a3:uuid-creator:6.1.1'
+    cliRuntime 'org.mongodb:mongodb-driver-sync:5.2.1'
+    cliRuntime 'org.apache.cassandra:java-driver-core:4.19.4'
+    cliRuntime 'tools.jackson.core:jackson-databind'
+
 }
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+    jvmArgs "-javaagent:${configurations.mockitoAgent.singleFile}"
+}
+
+tasks.named('bootRun') {
+    standardInput = System.in
+}
+
+tasks.register('cli', JavaExec) {
+    group = 'application'
+    description = 'Inicia os menus CLI do Amazoff sem subir o servidor HTTP.'
+    classpath = sourceSets.main.output + configurations.cliRuntime
+    mainClass = 'com.amazoff.amazoff_backend.CliApplication'
+    standardInput = System.in
 }
