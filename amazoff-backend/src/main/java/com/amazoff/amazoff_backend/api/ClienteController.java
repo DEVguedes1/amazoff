@@ -3,6 +3,7 @@ package com.amazoff.amazoff_backend.api;
 import com.amazoff.amazoff_backend.model.Cliente;
 import com.amazoff.amazoff_backend.model.Endereco;
 import com.amazoff.amazoff_backend.service.ClienteService;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -38,8 +39,18 @@ public class ClienteController {
         return ClienteResponse.from(servico.cadastrar(request.nome(), request.email(), request.senha(), request.foto(), request.enderecos()));
     }
     @PostMapping("/sessao")
-    public ClienteResponse autenticar(@Valid @RequestBody LoginRequest request) {
-        return ClienteResponse.from(servico.autenticar(request.email(), request.senha()));
+    public ClienteResponse autenticar(@Valid @RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        Cliente cliente = servico.autenticar(request.email(), request.senha());
+        HttpSession anterior = http.getSession(false);
+        if (anterior != null) anterior.invalidate();
+        http.getSession().setAttribute("clienteId", cliente.getId());
+        return ClienteResponse.from(cliente);
+    }
+    @DeleteMapping("/sessao")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void sair(jakarta.servlet.http.HttpServletRequest http) {
+        HttpSession sessao = http.getSession(false);
+        if (sessao != null) sessao.invalidate();
     }
     @GetMapping
     public List<ClienteResponse> listar() { return servico.listar().stream().map(ClienteResponse::from).toList(); }
