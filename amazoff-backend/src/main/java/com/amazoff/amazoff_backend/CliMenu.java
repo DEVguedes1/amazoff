@@ -25,6 +25,7 @@ public final class CliMenu {
     private final AvaliacaoService avaliacoes;
     private final EventoMetricaService metricas;
     private final CartMenu carrinho;
+    private String clienteId;
 
     public CliMenu(ClienteService clientes, ProdutoService produtos, AvaliacaoService avaliacoes,
                    EventoMetricaService metricas, CartMenu carrinho) {
@@ -37,13 +38,14 @@ public final class CliMenu {
 
     public void interagir(Scanner in) {
         while (true) {
-            System.out.println("\n=== AMAZOFF | Banco de dados ===\n1. MongoDB\n2. Riak KV\n3. Apache Cassandra\n0. Sair");
+            System.out.println("\n=== AMAZOFF | Banco de dados ===\n1. MongoDB\n2. Riak KV\n3. Apache Cassandra\n4. Encerrar sessão\n0. Sair");
             String op = read(in, "> ");
             if (op == null || op.equals("0")) return;
             try {
                 switch (op) {
                     case "1" -> mongo(in);
-                    case "2" -> carrinho.interagir(in);
+                    case "2" -> carrinho.interagir(in, clienteAtual());
+                    case "4" -> clienteId = null;
                     case "3" -> cassandra(in);
                     default -> System.out.println("Opção inválida.");
                 }
@@ -69,7 +71,7 @@ public final class CliMenu {
 
     private void cliente(Scanner in) {
         while (true) {
-            System.out.println("\n=== MongoDB | Cliente ===\n1. Cadastrar\n2. Autenticar\n3. Consultar perfil por ID\n4. Atualizar cadastro\n5. Consultar endereços\n0. Voltar");
+            System.out.println("\n=== MongoDB | Cliente ===\n1. Cadastrar\n2. Autenticar\n3. Consultar perfil por ID\n4. Atualizar cadastro\n5. Consultar endereços\n6. Adicionar endereço\n7. Editar endereço\n8. Remover endereço\n0. Voltar");
             String op = read(in, "> ");
             if (op == null || op.equals("0")) return;
             try {
@@ -77,13 +79,18 @@ public final class CliMenu {
                     case "1" -> exibirCliente(clientes.cadastrar(prompt(in, "Nome"), prompt(in, "E-mail"),
                             prompt(in, "Senha"), prompt(in, "Foto (opcional)"), enderecos(in)));
                     case "2" -> {
+                        clienteId = null;
                         Cliente autenticado = clientes.autenticar(prompt(in, "E-mail"), prompt(in, "Senha"));
+                        clienteId = autenticado.getId();
                         System.out.println("Autenticação concluída.");
                         exibirCliente(autenticado);
                     }
                     case "3" -> exibirCliente(clientes.buscar(prompt(in, "ID do cliente")));
                     case "4" -> atualizarCliente(in);
-                    case "5" -> exibirEnderecos(clientes.buscar(prompt(in, "ID do cliente")).getEnderecos());
+                    case "5" -> exibirEnderecos(clientes.listarEnderecos(clienteAtual()));
+                    case "6" -> exibirCliente(clientes.adicionarEndereco(clienteAtual(), lerEndereco(in)));
+                    case "7" -> exibirCliente(clientes.atualizarEndereco(clienteAtual(), prompt(in, "ID do endereço"), lerEndereco(in)));
+                    case "8" -> exibirCliente(clientes.removerEndereco(clienteAtual(), prompt(in, "ID do endereço")));
                     default -> System.out.println("Opção inválida.");
                 }
             } catch (RuntimeException e) { erro(e); }
@@ -103,18 +110,25 @@ public final class CliMenu {
         int count = integer(in, "Quantidade de endereços (0-20)");
         if (count < 0 || count > 20) throw new IllegalArgumentException("Quantidade deve estar entre 0 e 20.");
         List<Endereco> result = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            Endereco e = new Endereco();
-            e.setDestinatario(prompt(in, "Destinatário")); e.setRua(prompt(in, "Rua"));
-            e.setNumero(prompt(in, "Número")); e.setBairro(prompt(in, "Bairro"));
-            e.setCidade(prompt(in, "Cidade")); e.setEstado(prompt(in, "Estado"));
-            e.setCodigoPostal(prompt(in, "Código postal")); e.setPais(prompt(in, "País"));
-            e.setComplemento(prompt(in, "Complemento (opcional)"));
-            e.setInstrucaoEntrega(prompt(in, "Instrução (opcional)"));
-            e.setPadrao(prompt(in, "Endereço padrão? (s/N)").equalsIgnoreCase("s"));
-            result.add(e);
-        }
+        for (int i = 0; i < count; i++) result.add(lerEndereco(in));
         return result;
+    }
+
+    private Endereco lerEndereco(Scanner in) {
+        Endereco e = new Endereco();
+        e.setDestinatario(prompt(in, "Destinatário")); e.setRua(prompt(in, "Rua"));
+        e.setNumero(prompt(in, "Número")); e.setBairro(prompt(in, "Bairro"));
+        e.setCidade(prompt(in, "Cidade")); e.setEstado(prompt(in, "Estado"));
+        e.setCodigoPostal(prompt(in, "Código postal")); e.setPais(prompt(in, "País"));
+        e.setComplemento(prompt(in, "Complemento (opcional)"));
+        e.setInstrucaoEntrega(prompt(in, "Instrução (opcional)"));
+        e.setPadrao(prompt(in, "Endereço padrão? (s/N)").equalsIgnoreCase("s"));
+        return e;
+    }
+
+    private String clienteAtual() {
+        if (clienteId == null) throw new IllegalStateException("Autentique-se em MongoDB > Cliente.");
+        return clienteId;
     }
 
     private void exibirCliente(Cliente c) {
@@ -126,8 +140,8 @@ public final class CliMenu {
 
     private void exibirEnderecos(List<Endereco> enderecos) {
         if (enderecos == null || enderecos.isEmpty()) { System.out.println("Nenhum endereço cadastrado."); return; }
-        enderecos.forEach(e -> System.out.printf("%s, %s - %s, %s/%s, %s | destinatário: %s | padrão: %s%n",
-                e.getRua(), e.getNumero(), e.getBairro(), e.getCidade(), e.getEstado(), e.getPais(),
+        enderecos.forEach(e -> System.out.printf("ID: %s | %s, %s - %s, %s/%s, %s | destinatário: %s | padrão: %s%n",
+                e.getId(), e.getRua(), e.getNumero(), e.getBairro(), e.getCidade(), e.getEstado(), e.getPais(),
                 e.getDestinatario(), e.isPadrao()));
     }
 
@@ -209,21 +223,21 @@ public final class CliMenu {
 
     private void review(Scanner in) {
         while (true) {
-            System.out.println("\n=== MongoDB | Review / Avaliação ===\n1. Consultar avaliações por produto\n2. Publicar avaliação\n3. Calcular média por produto\n0. Voltar\nLimitação: o modelo não registra autoria nem associa review a cliente.");
+            System.out.println("\n=== MongoDB | Review / Avaliação ===\n1. Consultar avaliações por produto\n2. Publicar avaliação\n3. Calcular média por produto\n4. Consultar avaliações por cliente\n0. Voltar");
             String op = read(in, "> ");
             if (op == null || op.equals("0")) return;
             try {
                 String produtoId;
                 switch (op) {
-                    case "1" -> {
-                        produtoId = prompt(in, "ID do produto");
-                        var lista = avaliacoes.listarPorProduto(produtoId);
+                    case "1", "4" -> {
+                        var lista = op.equals("1") ? avaliacoes.listarPorProduto(prompt(in, "ID do produto"))
+                                : avaliacoes.listarPorCliente(prompt(in, "ID do cliente"));
                         if (lista.isEmpty()) System.out.println("Nenhuma avaliação encontrada.");
-                        else lista.forEach(r -> System.out.printf("ID: %s | Produto: %s | Nota: %.1f | %s | %s%n",
-                                r.getId(), r.getProdutoId(), r.getNota(), r.getComentario(), r.getCriadoEm()));
+                        else lista.forEach(r -> System.out.printf("ID: %s | Produto: %s | Autor: %s | Nota: %.1f | %s | %s%n",
+                                r.getId(), r.getProdutoId(), r.getAutorId() == null ? "Sem registro" : r.getAutorId(), r.getNota(), r.getComentario(), r.getCriadoEm()));
                     }
                     case "2" -> {
-                        var r = avaliacoes.cadastrar(prompt(in, "ID do produto"),
+                        var r = avaliacoes.cadastrar(clienteAtual(), prompt(in, "ID do produto"),
                                 Double.parseDouble(prompt(in, "Nota (1-5)")), prompt(in, "Comentário"));
                         System.out.println("Avaliação publicada: " + r.getId() + " | " + r.getCriadoEm());
                     }
@@ -256,12 +270,18 @@ public final class CliMenu {
 
     private void eventos(Scanner in) {
         while (true) {
-            System.out.println("\n=== Cassandra | EventoMetricaProduto ===\n1. Registrar evento\n2. Consultar por produto e dia\n3. Consultar por intervalo\n4. Consultar por UUID da operação\nTipos: VISUALIZACAO, ADICAO, REMOCAO\n0. Voltar");
+            System.out.println("\n=== Cassandra | EventoMetricaProduto ===\n1. Registrar evento\n2. Consultar por produto e dia\n3. Consultar por intervalo\n4. Consultar por UUID da operação\n5. Reprocessar eventos\nTipos: VISUALIZACAO, ADICAO, REMOCAO\n0. Voltar");
             String op = read(in, "> ");
             if (op == null || op.equals("0")) return;
             try {
                 if (op.equals("1")) registrarEvento(in);
                 else if (op.equals("2") || op.equals("3")) consultarEventos(in, op.equals("2"));
+                else if (op.equals("5")) {
+                    long total = metricas.reprocessarEventos(prompt(in, "ID do produto"),
+                            LocalDate.parse(prompt(in, "Início UTC (AAAA-MM-DD)")),
+                            LocalDate.parse(prompt(in, "Fim UTC (AAAA-MM-DD)")));
+                    System.out.println("Eventos processados: " + total);
+                }
                 else if (op.equals("4")) exibirEvento(metricas.buscarPorOperacao(prompt(in, "UUID da operação")));
                 else System.out.println("Opção inválida.");
             } catch (RuntimeException e) { erro(e); }
