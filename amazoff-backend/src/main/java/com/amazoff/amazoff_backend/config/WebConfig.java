@@ -13,6 +13,6 @@ public class WebConfig implements WebMvcConfigurer {
     }
     @Override public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**").allowedOrigins(origins).allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("Content-Type", "Accept").allowCredentials(false).maxAge(3600);
+                .allowedHeaders("Content-Type", "Accept").allowCredentials(true).maxAge(3600);
     }
 }
