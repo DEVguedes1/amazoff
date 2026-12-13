@@ -20,9 +20,16 @@ public class AvaliacaoController {
                                    @NotBlank String comentario) {}
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Review cadastrar(@Valid @RequestBody AvaliacaoRequest request) {
-        return servico.cadastrar(request.produtoId(), request.nota(), request.comentario());
+    public Review cadastrar(@Valid @RequestBody AvaliacaoRequest request,
+                             @SessionAttribute(name = "clienteId", required = false) String autorId) {
+        if (autorId == null) throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "Entre novamente para avaliar.");
+        return servico.cadastrar(autorId, request.produtoId(), request.nota(), request.comentario());
     }
-    @GetMapping
+    @GetMapping(params = {"autorId", "!produtoId"})
+    public List<Review> listarPorCliente(@RequestParam String autorId) {
+        return servico.listarPorCliente(autorId);
+    }
+    @GetMapping(params = {"produtoId", "!autorId"})
     public List<Review> listarPorProduto(@RequestParam String produtoId) { return servico.listarPorProduto(produtoId); }
 }
