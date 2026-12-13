@@ -75,7 +75,10 @@ async function findPublicFile(requestUrl, realFrontendDirectory) {
 function proxyCart(request, response, pathname) {
     const upstream = http.request(new URL(pathname, backend), {
         method: request.method,
-        headers: request.headers['content-type'] ? { 'Content-Type': request.headers['content-type'] } : {},
+        headers: {
+            ...(request.headers['content-type'] && { 'Content-Type': request.headers['content-type'] }),
+            ...(request.headers.cookie && { Cookie: request.headers.cookie })
+        },
         timeout: 12000
     }, reply => {
         response.writeHead(reply.statusCode, reply.headers);
