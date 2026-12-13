@@ -3,6 +3,7 @@ package com.amazoff.amazoff_backend.service;
 import com.amazoff.amazoff_backend.exception.RecursoNaoEncontradoException;
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
 import com.amazoff.amazoff_backend.exception.ConflitoException;
+import com.amazoff.amazoff_backend.exception.InfraestruturaException;
 import com.amazoff.amazoff_backend.model.Produto;
 import com.amazoff.amazoff_backend.repository.ProdutoRepository;
 import com.amazoff.amazoff_backend.estrutura.abb.BuscaBinaria;
@@ -20,6 +21,7 @@ import java.util.UUID;
 public class ProdutoService {
     private final ProdutoRepository produtoRepository;
     private EstoqueManager estoqueManager;
+    private volatile boolean indicesProntos;
 
     public ProdutoService(ProdutoRepository produtoRepository) {
         this(produtoRepository, new EstoqueManager(new BuscaBinaria(), new ProdutoHashTable(), 0));
@@ -28,16 +30,7 @@ public class ProdutoService {
     public ProdutoService(ProdutoRepository produtoRepository, EstoqueManager estoqueManager) {
         this.produtoRepository = produtoRepository;
         this.estoqueManager = estoqueManager;
-        carregarIndices();
-    }
-
-    private synchronized void carregarIndices() {
-        for (Document documento : produtoRepository.listarTodos()) {
-            Produto produto = converterParaProduto(documento);
-            if (produto != null && !estoqueManager.inserirProduto(produto)) {
-                throw new RegraNegocioException("Produto duplicado ao reconstruir os índices de estoque.");
-            }
-        }
+        reconstruirIndices();
     }
 
     public Produto converterParaProduto(Document documento) {
@@ -65,6 +58,7 @@ public class ProdutoService {
     }
 
     public synchronized Produto salvar(Produto produto) {
+        exigirIndicesProntos();
         if (produto == null) throw new RegraNegocioException("O produto é obrigatório.");
         validarDados(produto, true);
         validarId(produto.getId());
@@ -72,13 +66,19 @@ public class ProdutoService {
         try {
             if (!estoqueManager.inserirProduto(produto)) throw new RegraNegocioException("Produto já cadastrado nos índices.");
         } catch (RuntimeException falhaIndice) {
-            reconstruirIndices();
-            throw falhaIndice;
+            try {
+                reconstruirIndices();
+                if (estoqueManager.buscarProduto(produto.getId()) == null) throw falhaIndice;
+            } catch (RuntimeException falhaReconstrucao) {
+                falhaReconstrucao.addSuppressed(falhaIndice);
+                throw new InfraestruturaException("Produto foi persistido, mas os índices ABB/Hash precisam ser reconstruídos.", falhaReconstrucao);
+            }
         }
         return produto;
     }
 
     public synchronized Produto buscarPorId(String id) {
+        exigirIndicesProntos();
         validarId(id);
         Produto produto = estoqueManager.buscarProduto(id);
         if (produto == null) {
@@ -91,7 +91,8 @@ public class ProdutoService {
         return produto;
     }
 
-    public List<Produto> listarTodos() {
+    public synchronized List<Produto> listarTodos() {
+        exigirIndicesProntos();
         return estoqueManager.listarProdutosEmOrdem();
     }
 
@@ -116,14 +117,24 @@ public class ProdutoService {
     }
 
     public synchronized Produto remover(String id) {
+        exigirIndicesProntos();
         validarId(id);
         Produto removido = converterParaProduto(produtoRepository.removerPorId(id));
         if (removido == null) throw new RecursoNaoEncontradoException("Produto não encontrado: " + id);
-        estoqueManager.removerProduto(id);
+        try {
+            if (estoqueManager.removerProduto(id) == null) reconstruirIndices();
+        } catch (RuntimeException falhaIndice) {
+            try { reconstruirIndices(); }
+            catch (RuntimeException falhaReconstrucao) {
+                falhaReconstrucao.addSuppressed(falhaIndice);
+                throw new InfraestruturaException("Produto foi removido no MongoDB, mas os índices ABB/Hash não foram reconstruídos.", falhaReconstrucao);
+            }
+        }
         return removido;
     }
 
     public synchronized Produto baixarEstoque(String id, int quantidade) {
+        exigirIndicesProntos();
         validarId(id);
         validarQuantidade(quantidade);
         Document atualizado = produtoRepository.baixarEstoque(id, quantidade);
@@ -135,6 +146,7 @@ public class ProdutoService {
     }
 
     public synchronized Produto reporEstoque(String id, int quantidade) {
+        exigirIndicesProntos();
         validarId(id);
         validarQuantidade(quantidade);
         Document atualizado = produtoRepository.reporEstoque(id, quantidade);
@@ -143,6 +155,7 @@ public class ProdutoService {
     }
 
     public synchronized Produto definirEstoque(String id, int quantidade) {
+        exigirIndicesProntos();
         validarId(id);
         if (quantidade < 0) throw new RegraNegocioException("Estoque não pode ser negativo.");
         Document atualizado = produtoRepository.definirEstoque(id, quantidade);
@@ -151,6 +164,7 @@ public class ProdutoService {
     }
 
     public synchronized Produto registrarVenda(String id, int quantidade) {
+        exigirIndicesProntos();
         validarId(id);
         validarQuantidade(quantidade);
         Document atualizado = produtoRepository.registrarVenda(id, quantidade);
@@ -161,22 +175,46 @@ public class ProdutoService {
         Produto produto = converterParaProduto(atualizado); atualizarIndice(produto); return produto;
     }
 
-    public List<Produto> listarProdutosComEstoqueBaixo() { return estoqueManager.listarProdutosComEstoqueBaixo(); }
+    public synchronized List<Produto> listarProdutosComEstoqueBaixo() { exigirIndicesProntos(); return estoqueManager.listarProdutosComEstoqueBaixo(); }
 
     public synchronized List<Produto> listarProdutosComEstoqueBaixo(int limite) {
+        exigirIndicesProntos();
         estoqueManager.setLimiteEstoqueBaixo(limite);
         return estoqueManager.listarProdutosComEstoqueBaixo();
     }
 
     private void atualizarIndice(Produto atualizado) {
-        if (!estoqueManager.atualizarProduto(atualizado)) {
-            reconstruirIndices();
+        RuntimeException falhaIndice = null;
+        try {
+            if (estoqueManager.atualizarProduto(atualizado)) return;
+        } catch (RuntimeException exception) {
+            falhaIndice = exception;
         }
+        try {
+            reconstruirIndices();
+        } catch (RuntimeException falhaReconstrucao) {
+            if (falhaIndice != null) falhaReconstrucao.addSuppressed(falhaIndice);
+            throw new InfraestruturaException("Produto foi atualizado no MongoDB, mas os índices ABB/Hash não foram reconstruídos.", falhaReconstrucao);
+        }
+        if (estoqueManager.buscarProduto(atualizado.getId()) == null)
+            throw new InfraestruturaException("Produto foi atualizado no MongoDB, mas não foi recuperado nos índices ABB/Hash.");
     }
 
     private void reconstruirIndices() {
-        estoqueManager = new EstoqueManager(new BuscaBinaria(), new ProdutoHashTable(), 5);
-        carregarIndices();
+        indicesProntos = false;
+        EstoqueManager reconstruido = new EstoqueManager(new BuscaBinaria(), new ProdutoHashTable(), 0);
+        for (Document documento : produtoRepository.listarTodos()) {
+            Produto produto = converterParaProduto(documento);
+            if (produto != null && !reconstruido.inserirProduto(produto)) {
+                throw new RegraNegocioException("Produto duplicado ao reconstruir os índices de estoque.");
+            }
+        }
+        estoqueManager = reconstruido;
+        indicesProntos = true;
+    }
+
+    private void exigirIndicesProntos() {
+        if (!indicesProntos) throw new InfraestruturaException("Índices de Produto indisponíveis; reconstrua-os a partir do MongoDB antes de operar.");
     }
 
     private void validarDados(Produto produto, boolean incluirEstoque) {

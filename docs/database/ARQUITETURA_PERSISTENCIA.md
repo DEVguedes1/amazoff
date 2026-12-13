@@ -409,12 +409,12 @@ Erros de dependência devem ser distintos de entidade inexistente. Indisponibili
 
 | Componente | Já existe | Ainda necessário |
 |---|---|---|
-| Riak | Docker Compose, configuração, adaptador HTTP, serviço, controller e menu do carrinho | Teste contra Riak ativo; validar expiração, conflitos, quóruns e recuperação em execução real |
-| MongoDB | Driver síncrono, configuração, coleções, mapeamentos, repositórios e serviços CRUD | Testes de integração para Cliente e Avaliação; decidir índice único de email; integrar/reconstruir ABB e Hash a partir dos Produtos persistidos |
-| Cassandra | Driver, configuração, keyspace/tabelas, repositório de eventos e métricas e reserva idempotente com LWT | Teste contra Cassandra ativo, LWT concorrente, falha entre gravações nas duas tabelas e reparo/reagregação |
-| ED | ABB, Hash encadeada, `EstoqueManager` e testes unitários | Serviço de produto persistente, carga no startup, atualização de estoque via manager, reconciliação de índices após erro e integração Mongo |
-| CLI/API | API de Produto, Cliente, Avaliação, Carrinho e eventos/métricas; menu e controller do carrinho reutilizam `CartService` | Definir autorização/autenticação da API e completar testes HTTP de contrato |
-| Testes | Testes unitários ED e servidor HTTP falso do Riak | Testes Mongo/Cassandra reais ou containers de integração aprovados; testes reais de Riak; falhas e reprocessamentos parciais |
+| Riak | Compose, adaptador HTTP, serviço e CLI; expiração lógica, vclock, versão e outbox | Teste contra Riak ativo; validar expiração, conflitos, quóruns e recuperação em execução real |
+| MongoDB | Driver síncrono, mapeamentos, repositórios e serviços CRUD; versionamento otimista | Testes de integração de Cliente/Avaliação; decisão sobre índice único de email; validar concorrência em Mongo real |
+| Cassandra | Driver, tabelas, eventos com LWT idempotente, consultas e métricas agendadas/reprocessáveis | Teste contra Cassandra ativo, LWT concorrente, falha e reparo entre tabelas |
+| ED | ABB, Hash encadeada e `EstoqueManager` integrados ao catálogo Mongo via `ProdutoService` | Validar concorrência externa/processos múltiplos e reconstrução em falha real |
+| CLI/API | CLI Java sem Spring e API HTTP usam os mesmos serviços; CLI cobre os seis agregados | Testes HTTP de contrato e execução manual com Riak/Cassandra reais |
+| Testes | Suíte unitária, Mongo local e servidor HTTP simulado Riak; testes de retry outbox | Riak/Cassandra ativos, concorrência LWT e testes HTTP de contrato |
 
 ## 10. Pendências de validação e implementação
 
@@ -430,8 +430,8 @@ As decisões arquiteturais desta tarefa estão encerradas. Permanecem apenas dec
 8. Validar versões efetivas das imagens, conectividade, persistência após reinício e serviços MongoDB/Cassandra locais; suas portas e parâmetros-alvo estão definidos na seção 1.
 9. Validar o particionamento Cassandra por produto/dia UTC e limites de partição usando volume representativo.
 10. Validar no Riak real expiração lógica, substituição, limpeza oportunista e recuperação após reinício/conflito. O bucket lógico é `carrinhos`; a implementação observada usa `amazoff_carrinhos`.
-11. Implementar os adaptadores, persistência, reconstrução ABB/Hash e menu de terminal conforme os contratos deste documento. Não há classe de persistência implementada nesta revisão.
-12. Conferir transcrições oficiais ainda não versionadas e decisões acadêmicas de domínio que seguem abertas; esta consolidação não cria requisito oficial.
+11. Validar Riak e Cassandra em execução, além de recuperação após falhas e concorrência em múltiplas instâncias.
+12. O PDF do professor e os anexos oficiais não estão versionados no workspace pesquisado; confrontar esta consolidação com as fontes oficiais permanece uma pendência documental.
 
 ## Referências do repositório
 
