@@ -1,39 +1,28 @@
 # Banco de Dados II — Persistência poliglota
 
-## Decisões consolidadas
+## Requisito
 
-| Agregado | Banco | Limite e referência |
+A entrega Aplicação Azul exige aplicação Java com Gradle, terminal, padrão DAO ou Repository e integração simultânea de pelo menos dois entre Riak, MongoDB e Apache Cassandra. A configuração Spring Boot mantida em `amazoff-backend/` não comprova, por si só, o cumprimento dos critérios da aplicação de terminal e da persistência poliglota. A especificação detalhada e os critérios estão em [`docs/specification/README.md`](../specification/README.md).
+
+## Distribuição proposta para revisão
+
+| Agregado | Banco sugerido | Justificativa resumida |
 |---|---|---|
-| Cliente | MongoDB | Cliente e Endereços como um agregado; Endereços são subdocumentos |
-| Produto | MongoDB | Catálogo durável; `_id` é o mesmo UUID v7 textual canônico usado como código na ABB e Hash |
-| Avaliação | MongoDB | Documento separado com referência `produtoId` |
-| Carrinho | Riak KV | Chave `clienteId`, validade lógica de 48 horas, itens internos referenciam Produtos por ID |
-| Evento geral | Cassandra | Eventos individuais, gravados separadamente das métricas |
-| Métrica diária | Cassandra | Projeção independente por produto e dia UTC |
+| Cliente, endereços | MongoDB | Dados de perfil e endereços agrupados no documento; acesso por cliente/email. |
+| Produto e reviews | MongoDB | Documento de catálogo, campos flexíveis e consulta por categoria; definir índices e estratégia de shard para milhões de produtos. |
+| Carrinho com TTL 48h | Riak KV | Acesso direto por chave de cliente/carrinho e dado efêmero; concorrência e política de siblings/Vector Clocks precisam ser definidas. |
+| Eventos e métricas diárias | Cassandra | Consultas por produto e dia; partição produto+dia e clustering temporal como ponto de partida, sujeito a volume e padrões reais. |
 
-O desenho de coleções, documentos, índices, tabelas, chaves, consultas, contratos de serviço e pendências está em [Arquitetura consolidada de persistência](ARQUITETURA_PERSISTENCIA.md).
 
-## Estado da implementação
+## Desenho técnico necessário antes de implementar
 
-- **Riak:** configuração Docker, repositório HTTP, `CartService` e menu CLI reutilizam o mesmo serviço. O prazo lógico parte da criação, não renova ao editar, e a outbox persiste eventos pendentes para retry. Os testes usam servidor HTTP simulado; Riak real ainda exige validação.
-- **MongoDB:** Cliente, Produto e Avaliação usam repositórios e serviços Java sem dependência Spring. Produto carrega os documentos nas estruturas ABB/Hash, atualiza os índices após escritas e utiliza versão otimista no MongoDB. O repositório tem teste de integração Mongo local; os outros fluxos têm testes unitários.
-- **Cassandra:** eventos idempotentes têm consulta por produto/dia e operação; métricas diárias são recalculáveis e agendadas a cada cinco minutos. Cassandra ativo e LWT real ainda exigem validação.
-- **Estruturas de Dados:** ABB, Hash encadeada e `EstoqueManager` são manuais. `ProdutoService` reconstrói os índices do catálogo MongoDB e mantém o mesmo produto lógico nas duas estruturas.
-- **Menus:** CLI Java pura separada do servidor HTTP cobre os seis agregados e delega aos serviços usados pela API.
+O relatório deve indicar para cada agregado/variante suas associações, eventos de leitura e escrita, opções de menu, banco, justificativa e configuração. Documentar também:
 
-Esta documentação descreve a implementação observada e suas limitações. Riak não foi validado contra serviço ativo nesta auditoria; Cassandra também não estava disponível. Recuperação após reinício, conflitos distribuídos, deduplicação e reparo após falha parcial, expiração/substituição no Riak e particionamento Cassandra dependem de validação prática.
+- MongoDB: shard key, índices, read/write concern e comportamento local; categoria sozinha pode ser baixa cardinalidade como shard key.
+- Riak: chave, TTL, N/R/W/DW, siblings/Vector Clocks e resolução/rejeição de conflitos.
+- Cassandra: partition key, clustering key, keyspace/replication factor, consistency level, retenção e materialização idempotente das métricas de 24h.
+- Métricas: distinguir eventos views/add/remove de quantidade vendida; definir UTC/janelas, deduplicação, atraso tolerado e estratégia incremental ou batch.
+- Integração: IDs entre agregados, consistência eventual, disponibilidade/durabilidade e comportamento em indisponibilidade.
+- Ambiente: IP:PORTA padrão sobre localhost para os bancos usados e limitações do cluster de desenvolvimento.
 
-## Semântica de eventos e métricas
-
-- `VISUALIZACAO`: abertura explícita de detalhes de produto.
-- `ADICAO`: ação bem-sucedida de adicionar ao carrinho.
-- `REMOCAO`: ação bem-sucedida de remover do carrinho; expiração e alteração de quantidade não contam como remoção.
-- Métricas contam ações, não visitantes únicos nem unidades. `quantidadeUnidades` é um atributo separado do evento.
-- `operacaoId` é UUID estável gerado na origem e reutilizado em retries; a aplicação implementa deduplicação, trata conteúdo diferente como conflito e só confirma a ação registrada após confirmar a gravação do evento. O identificador sozinho não garante idempotência.
-- Eventos individuais são fonte de reconstrução e têm retenção mínima de 30 dias. A agregação ocorre a cada cinco minutos, usa `ocorridoEm` em UTC e substitui totais recalculados, serializando por produto/dia. Atrasos são permitidos e a projeção deve convergir. Cassandra não fornece transação geral entre a tabela de eventos e a de métricas.
-
-As portas e configurações locais, bem como a conferência do Compose Riak existente, estão descritas na [arquitetura de persistência](ARQUITETURA_PERSISTENCIA.md#configuração-alvo-de-desenvolvimento-local). MongoDB usa `amazoff` e coleções `clientes`, `produtos`, `avaliacoes`; a implementação Riak usa o bucket `amazoff_carrinhos` para o agregado lógico `carrinhos`; Cassandra usa keyspace `amazoff`.
-
-## Requisitos da disciplina
-
-A especificação acadêmica local registra Java/Gradle, menu de terminal, DAO/Repository e integração de pelo menos dois entre Riak, MongoDB e Cassandra. A decisão de arquitetura do projeto seleciona os três, mas a integração real ainda não está completa. Consulte a [especificação integrada](../specification/README.md) e o [guia do carrinho Riak](riak-carrinho.md).
+Os números de quórum, versões e parâmetros de produção não foram fornecidos e não devem ser inventados como decisão oficial. As recomendações detalhadas, operações de Repository, modelo e pendências estão na [especificação integrada](../specification/README.md).
