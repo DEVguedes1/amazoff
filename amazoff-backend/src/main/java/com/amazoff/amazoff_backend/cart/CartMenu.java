@@ -11,7 +11,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
+import com.amazoff.amazoff_backend.model.Endereco;
+import com.amazoff.amazoff_backend.model.Produto;
+import com.amazoff.amazoff_backend.service.AvaliacaoService;
+import com.amazoff.amazoff_backend.service.ClienteService;
+import com.amazoff.amazoff_backend.service.ProdutoService;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,76 +29,152 @@ public class CartMenu implements CommandLineRunner {
     private final CartService service;
     private final EventoMetricaService metricaService;
 
-    public CartMenu(
-            CartService service,
-            EventoMetricaService metricaService
-    ) {
+    private final ClienteService clientes;
+    private final ProdutoService produtos;
+    private final AvaliacaoService avaliacoes;
+    private String clienteId;
+
+    public CartMenu(CartService service, EventoMetricaService metricaService,
+                    ClienteService clientes, ProdutoService produtos, AvaliacaoService avaliacoes) {
         this.service = service;
         this.metricaService = metricaService;
+        this.clientes = clientes;
+        this.produtos = produtos;
+        this.avaliacoes = avaliacoes;
     }
 
     @Override
     public void run(String... args) {
-        try (var input = new Scanner(System.in)) {
-            System.out.print("ID do cliente: ");
-            if (!input.hasNextLine()) return;
+        Scanner input = new Scanner(System.in);
+        while (true) {
+            try {
+                switch (read(input, "1 MongoDB | 2 Riak (carrinho) | 3 Cassandra | 4 Logout | 0 Sair")) {
+                    case "1" -> mongo(input);
+                    case "2" -> carrinho(input, autenticado());
+                    case "3" -> cassandra(input);
+                    case "4" -> clienteId = null;
+                    case "0" -> { return; }
+                    default -> System.out.println("Opção inválida.");
+                }
+            } catch (java.util.NoSuchElementException fim) {
+                return;
+            } catch (ResponseStatusException erro) {
+                System.out.println(erro.getReason());
+            } catch (RuntimeException erro) {
+                System.out.println("Operação interrompida. " + erro.getMessage());
+            }
+        }
+    }
 
-            String client = input.nextLine().trim();
+    private String autenticado() {
+        if (clienteId == null) throw new IllegalStateException("Entre pelo menu MongoDB > Clientes.");
+        return clienteId;
+    }
 
-            while (true) {
-                System.out.println(
-                        "\n========== AMAZOFF =========="
-                                + "\n1. Consultar carrinho"
-                                + "\n2. Adicionar produto"
-                                + "\n3. Alterar quantidade"
-                                + "\n4. Remover produto"
-                                + "\n5. Consultar eventos de produto"
-                                + "\n6. Consultar métricas diárias"
-                                + "\n7. Reprocessar métricas diárias"
-                                + "\n0. Sair"
-                );
+    private String senha(Scanner in) {
+        return System.console() == null ? read(in, "Senha (visível neste terminal)")
+                : new String(System.console().readPassword("Senha: "));
+    }
 
-                if (!input.hasNextLine()) return;
-
-                String option = input.nextLine().trim();
-
-                if ("0".equals(option)) return;
-
-                try {
-                    switch (option) {
-                        case "1" -> consultarCarrinho(client);
-
-                        case "2", "3", "4" -> {
-                            var current = service.buscar(client);
-                            edit(input, client, current, option);
-                        }
-
-                        case "5" -> consultarEventos(input);
-
-                        case "6" -> consultarMetricas(input);
-
-                        case "7" -> reprocessarMetricas(input);
-
-                        default -> System.out.println("Opção inválida.");
+    private void mongo(Scanner in) {
+        switch (read(in, "1 Clientes | 2 Endereços | 3 Produtos | 4 Avaliações | 0 Voltar")) {
+            case "1" -> {
+                switch (read(in, "1 Cadastrar | 2 Entrar | 3 Perfil | 4 Atualizar")) {
+                    case "1" -> System.out.println(clientes.cadastrar(read(in, "Nome"), read(in, "Email"),
+                            senha(in), null, List.of()).getId());
+                    case "2" -> {
+                        clienteId = null;
+                        clienteId = clientes.autenticar(read(in, "Email"), senha(in)).getId();
+                        System.out.println("Cliente conectado: " + clienteId);
                     }
-
-                } catch (ResponseStatusException exception) {
-                    System.out.println(exception.getReason());
-
-                } catch (DateTimeParseException exception) {
-                    System.out.println(
-                            "Data inválida. Utilize o formato AAAA-MM-DD."
-                    );
-
-                } catch (IllegalArgumentException | ArithmeticException exception) {
-                    System.out.println(
-                            "Dados inválidos. Confira os valores informados."
-                    );
-
-                } catch (java.util.NoSuchElementException exception) {
-                    return;
+                    case "3" -> {
+                        var c = clientes.buscar(autenticado());
+                        System.out.println(c.getId() + " | " + c.getDadosAcesso().get("nome") + " | " + c.getEmail());
+                    }
+                    case "4" -> {
+                        var c = clientes.buscar(autenticado());
+                        clientes.atualizar(c.getId(), read(in, "Nome"), read(in, "Email"), null,
+                                c.getDadosAcesso().get("foto"), null);
+                    }
+                    default -> System.out.println("Opção inválida.");
                 }
             }
+            case "2" -> enderecos(in, autenticado());
+            case "3" -> catalogo(in);
+            case "4" -> {
+                var reviews = switch (read(in, "1 Por produto | 2 Por cliente | 3 Avaliar")) {
+                    case "1" -> avaliacoes.listarPorProduto(read(in, "Produto"));
+                    case "2" -> avaliacoes.listarPorCliente(read(in, "Cliente"));
+                    case "3" -> List.of(avaliacoes.cadastrar(autenticado(), read(in, "Produto"),
+                            Double.parseDouble(read(in, "Nota")), read(in, "Comentário")));
+                    default -> throw new IllegalArgumentException("Opção inválida.");
+                };
+                reviews.forEach(r -> System.out.printf("%s | %s | %.1f | %s%n", r.getProdutoId(),
+                        r.getAutorId() == null ? "Sem autor registrado" : r.getAutorId(), r.getNota(), r.getComentario()));
+            }
+            case "0" -> { }
+            default -> System.out.println("Opção inválida.");
+        }
+    }
+
+    private void enderecos(Scanner in, String id) {
+        switch (read(in, "1 Listar | 2 Adicionar | 3 Editar | 4 Remover")) {
+            case "1" -> clientes.listarEnderecos(id).forEach(e -> System.out.printf("%s | %s, %s | %s | %s%n",
+                    e.getId(), e.getRua(), e.getNumero(), e.getCidade(), e.getCodigoPostal()));
+            case "2" -> clientes.adicionarEndereco(id, endereco(in));
+            case "3" -> clientes.atualizarEndereco(id, read(in, "ID do endereço"), endereco(in));
+            case "4" -> clientes.removerEndereco(id, read(in, "ID do endereço"));
+            default -> System.out.println("Opção inválida.");
+        }
+    }
+
+    private Endereco endereco(Scanner in) {
+        return new Endereco(read(in, "Rua"), read(in, "Bairro"), read(in, "Cidade"), read(in, "UF"),
+                read(in, "País"), read(in, "CEP"), read(in, "Número"), read(in, "Complemento"),
+                read(in, "Destinatário"), read(in, "Instruções"), "s".equalsIgnoreCase(read(in, "Padrão? s/n")));
+    }
+
+    private Produto produto(Scanner in, boolean novo) {
+        return new Produto(read(in, "Nome"), read(in, "Descrição"), new BigDecimal(read(in, "Preço")),
+                read(in, "Categoria"), read(in, "Marca"), read(in, "Imagem"),
+                novo ? Integer.parseInt(read(in, "Estoque")) : 0);
+    }
+
+    private void catalogo(Scanner in) {
+        List<Produto> lista = switch (read(in, "1 Listar | 2 Buscar | 3 Cadastrar | 4 Editar | 5 Definir estoque")) {
+            case "1" -> produtos.listarTodos();
+            case "2" -> List.of(produtos.buscarPorId(read(in, "ID")));
+            case "3" -> List.of(produtos.salvar(produto(in, true)));
+            case "4" -> List.of(produtos.atualizar(read(in, "ID"), produto(in, false)));
+            case "5" -> List.of(produtos.definirEstoque(read(in, "ID"), Integer.parseInt(read(in, "Estoque"))));
+            default -> throw new IllegalArgumentException("Opção inválida.");
+        };
+        lista.forEach(p -> System.out.printf("%s | %s | %s | estoque %d%n",
+                p.getId(), p.getNome(), p.getPreco(), p.getEstoque()));
+    }
+
+    private void cassandra(Scanner in) {
+        switch (read(in, "1 Consultar eventos | 2 Reprocessar eventos | 3 Consultar métricas | 4 Reconstruir métricas")) {
+            case "1" -> consultarEventos(in);
+            case "2" -> System.out.println("Eventos processados: " + metricaService.reprocessarEventos(
+                    read(in, "Produto"), readDate(in, "Início AAAA-MM-DD"), readDate(in, "Fim AAAA-MM-DD")));
+            case "3" -> consultarMetricas(in);
+            case "4" -> reprocessarMetricas(in);
+            default -> System.out.println("Opção inválida.");
+        }
+    }
+
+    private void carrinho(Scanner in, String id) {
+        String opcao = read(in, "1 Consultar | 2 Adicionar | 3 Quantidade | 4 Remover | 5 Seleção | 6 Limpar");
+        switch (opcao) {
+            case "1" -> consultarCarrinho(id);
+            case "2", "3", "4", "5" -> edit(in, id, service.buscar(id), opcao);
+            case "6" -> {
+                var atual = service.buscar(id);
+                if ("s".equalsIgnoreCase(read(in, "Remover todos os itens? s/n")))
+                    service.substituir(id, new CartService.Update(atual.id(), atual.versao(), List.of()));
+            }
+            default -> System.out.println("Opção inválida.");
         }
     }
 
@@ -105,7 +185,8 @@ public class CartMenu implements CommandLineRunner {
 
         current.itens().forEach(line ->
                 System.out.printf(
-                        "%s | %s x %d | unitário: %s%n",
+                        "[%s] %s | %s x %d | unitário: %s%n",
+                        line.selecionado() ? "x" : " ",
                         line.produtoId(),
                         line.nomeProdutoCapturado(),
                         line.quantidade(),
@@ -113,6 +194,9 @@ public class CartMenu implements CommandLineRunner {
                 )
         );
 
+        System.out.println("Total selecionado: " + current.itens().stream().filter(CartService.Line::selecionado)
+                .map(i -> i.precoUnitario().multiply(BigDecimal.valueOf(i.quantidade())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
         if (current.itens().isEmpty()) {
             System.out.println("Carrinho vazio.");
         }
@@ -241,7 +325,11 @@ public class CartMenu implements CommandLineRunner {
 
         CartService.Update update;
 
-        if ("4".equals(option)) {
+        if ("5".equals(option)) {
+            lines.set(lines.indexOf(existing), new CartService.Line(product, existing.quantidade(),
+                    existing.precoUnitario(), existing.nomeProdutoCapturado(), !existing.selecionado()));
+            update = new CartService.Update(current.id(), current.versao(), lines);
+        } else if ("4".equals(option)) {
             lines.remove(existing);
 
             update = new CartService.Update(
@@ -263,17 +351,9 @@ public class CartMenu implements CommandLineRunner {
                 throw new IllegalArgumentException();
             }
 
-            String name = existing == null
-                    ? read(input, "Nome")
-                    : existing.nomeProdutoCapturado();
-
-            BigDecimal price = existing == null
-                    ? new BigDecimal(
-                    read(input, "Preço unitário (ex. 19.90)")
-            )
-                    : existing.precoUnitario();
-
-            long quantidadeAdicionada = quantity;
+            Produto cadastro = produtos.buscarPorId(product);
+            String name = existing == null ? cadastro.getNome() : existing.nomeProdutoCapturado();
+            BigDecimal price = existing == null ? cadastro.getPreco() : existing.precoUnitario();
 
             if ("2".equals(option) && existing != null) {
                 quantity = Math.addExact(
@@ -282,6 +362,7 @@ public class CartMenu implements CommandLineRunner {
                 );
             }
 
+            if (quantity > cadastro.getEstoque()) throw new IllegalArgumentException("Estoque insuficiente.");
             var line = new CartService.Line(
                     product,
                     quantity,
@@ -296,24 +377,11 @@ public class CartMenu implements CommandLineRunner {
                 lines.set(lines.indexOf(existing), line);
             }
 
-            if ("2".equals(option)) {
-                update = new CartService.Update(
-                        current.id(),
-                        current.versao(),
-                        lines,
-                        UUID.randomUUID().toString(),
-                        TipoEvento.ADICAO,
-                        product,
-                        quantidadeAdicionada
-                );
-
-            } else {
-                update = new CartService.Update(
-                        current.id(),
-                        current.versao(),
-                        lines
-                );
-            }
+            long delta = quantity - (existing == null ? 0L : existing.quantidade());
+            if (delta == 0) return;
+            update = new CartService.Update(current.id(), current.versao(), lines,
+                    UUID.randomUUID().toString(), delta > 0 ? TipoEvento.ADICAO : TipoEvento.REMOCAO,
+                    product, Math.abs(delta));
         }
 
         service.substituir(client, update);
