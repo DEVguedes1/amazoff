@@ -36,7 +36,7 @@ public final class CliApplication {
             var database = mongo.getDatabase("amazoff");
             ProdutoService produtos = new ProdutoService(new ProdutoRepository(database));
             ClienteService clientes = new ClienteService(new ClienteRepository(database));
-            AvaliacaoService avaliacoes = new AvaliacaoService(new AvaliacaoRepository(database), produtos);
+            AvaliacaoService avaliacoes = new AvaliacaoService(new AvaliacaoRepository(database), produtos, clientes);
             EventoMetricaService eventos = new EventoMetricaService(cassandra, produtos);
             CartService carrinho = new CartService(
                     new RiakCartRepository(JsonMapper.builder().build(), riakUrl, riakR, riakW), eventos, produtos);
