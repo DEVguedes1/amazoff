@@ -30,6 +30,6 @@ A especificação detalhada está em [`docs/specification/README.md`](../specifi
 
 ## Estado e decisões
 
-O projeto Java está em `amazoff-backend/`, usa Gradle e preserva a configuração Spring Boot. Isso não satisfaz sozinho os requisitos BD de menus de terminal, contratos DAO/Repository e persistência simultânea em pelo menos dois bancos.
+O projeto Java está em `amazoff-backend/` e usa Gradle. Serviços, repositórios, modelos, ABB/Hash e CLI são Java sem dependência de Spring; Spring Boot compõe a camada HTTP e seu wiring. Há menus de terminal e persistência implementada para MongoDB, Riak e Cassandra, sujeita à validação em cada serviço ativo.
 
-A distribuição MongoDB (Cliente/Produto/Avaliação), Riak (Carrinho) e Cassandra (Eventos gerais e Métricas diárias) está definida como decisão técnica do projeto. A especificação detalhada de coleções, chaves, consultas, contratos e pendências está em [`docs/database/ARQUITETURA_PERSISTENCIA.md`](../database/ARQUITETURA_PERSISTENCIA.md). Essa decisão arquitetural não significa que as integrações já estejam implementadas. Não assumir integração HTTP obrigatória para a entrega Web: isso permanece fora dos requisitos acadêmicos transcritos.
+A distribuição MongoDB (Cliente/Produto/Avaliação), Riak (Carrinho) e Cassandra (Eventos gerais e Métricas diárias) está implementada como decisão técnica do projeto. A especificação detalhada de coleções, chaves, consultas, contratos e validações restantes está em [`docs/database/ARQUITETURA_PERSISTENCIA.md`](../database/ARQUITETURA_PERSISTENCIA.md). Não assumir integração HTTP obrigatória para a entrega Web: isso permanece fora dos requisitos acadêmicos transcritos.

@@ -1,13 +1,12 @@
 package com.amazoff.amazoff_backend.service;
 
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
+import com.amazoff.amazoff_backend.exception.RecursoNaoEncontradoException;
 import com.amazoff.amazoff_backend.model.Enum.TipoEvento;
 import com.amazoff.amazoff_backend.model.EventoMetricaProduto;
 import com.amazoff.amazoff_backend.model.MetricaDiariaProduto;
 import com.amazoff.amazoff_backend.model.Produto;
 import com.amazoff.amazoff_backend.repository.CassandraEventoRepository;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,7 +15,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
-@Service
 public class EventoMetricaService {
     public record EventResult(EventoMetricaProduto evento, boolean criado) {}
     private final CassandraEventoRepository repository;
@@ -31,7 +29,10 @@ public class EventoMetricaService {
     public EventResult registrar(String operacaoId, String produtoId, TipoEvento tipo, Instant ocorridoEm, long quantidadeUnidades) {
         validarUuid(operacaoId, false);
         validarUuid(produtoId, true);
-        if (tipo == null || ocorridoEm == null || quantidadeUnidades < 0) throw new RegraNegocioException("Dados do evento inválidos.");
+        if (tipo == null || ocorridoEm == null || quantidadeUnidades < 0
+                || (tipo != TipoEvento.VISUALIZACAO && quantidadeUnidades == 0)) {
+            throw new RegraNegocioException("Dados do evento inválidos.");
+        }
         produtos.buscarPorId(produtoId);
         Instant normalized = ocorridoEm.truncatedTo(ChronoUnit.MILLIS);
         LocalDate day = normalized.atZone(ZoneOffset.UTC).toLocalDate();
@@ -46,6 +47,13 @@ public class EventoMetricaService {
         validarUuid(produtoId, true);
         if (day == null) throw new RegraNegocioException("Dia UTC é obrigatório.");
         return repository.listar(produtoId, day);
+    }
+
+    public EventoMetricaProduto buscarPorOperacao(String operacaoId) {
+        validarUuid(operacaoId, false);
+        EventoMetricaProduto evento = repository.buscarPorOperacao(UUID.fromString(operacaoId));
+        if (evento == null) throw new RecursoNaoEncontradoException("Evento não encontrado para a operação: " + operacaoId);
+        return evento;
     }
 
     public List<MetricaDiariaProduto> metricas(String produtoId, LocalDate start, LocalDate end) {
@@ -113,7 +121,6 @@ public class EventoMetricaService {
         }
     }
 
-    @Scheduled(fixedDelayString = "${amazoff.cassandra.aggregate-delay-ms:300000}", initialDelayString = "${amazoff.cassandra.aggregate-delay-ms:300000}")
     public void reconciliarParticoesRecentes() {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         LocalDate first = today.minusDays(29);

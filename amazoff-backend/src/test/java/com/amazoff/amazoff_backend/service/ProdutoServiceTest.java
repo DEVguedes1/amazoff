@@ -59,8 +59,12 @@ class ProdutoServiceTest {
         Document updated = new Document("_id", id).append("nome", "Novo").append("descricao", "Descrição")
                 .append("preco", new Decimal128(new BigDecimal("20.00"))).append("categoria", "Categoria")
                 .append("marca", "Marca").append("imagem", "nova.png").append("estoque", 8)
-                .append("quantidadeVendida", 5L).append("criadoEm", Date.from(created));
-        when(repository.atualizar(eq(id), any(Produto.class))).thenReturn(updated);
+                .append("quantidadeVendida", 5L).append("criadoEm", Date.from(created)).append("versao", 1L);
+        when(repository.buscarPorId(id)).thenReturn(new Document("_id", id).append("nome", "Antigo")
+                .append("descricao", "D").append("preco", new Decimal128(new BigDecimal("10.00")))
+                .append("categoria", "Categoria").append("marca", "Marca").append("estoque", 8)
+                .append("quantidadeVendida", 5L).append("criadoEm", Date.from(created)).append("versao", 0L));
+        when(repository.atualizar(eq(id), any(Produto.class), eq(0L))).thenReturn(updated);
 
         Produto result = service.atualizar(id, product("Novo", 1));
 
@@ -68,7 +72,7 @@ class ProdutoServiceTest {
         assertEquals(created, result.getCriadoEm());
         assertEquals(8, result.getEstoque());
         assertEquals(5L, result.getQuantidadeVendida());
-        verify(repository).atualizar(eq(id), any(Produto.class));
+        verify(repository).atualizar(eq(id), any(Produto.class), eq(0L));
     }
 
     @Test
@@ -78,6 +82,33 @@ class ProdutoServiceTest {
         when(repository.buscarPorId(id)).thenReturn(new Document("_id", id));
         assertThrows(RegraNegocioException.class, () -> service.baixarEstoque(id, 4));
         verify(repository).buscarPorId(id);
+    }
+
+    @Test
+    void carregaDoMongoEUsaHashParaBuscaDoCatalogoPersistido() {
+        String id = "018f0000-0000-7000-8000-000000000015";
+        Document persisted = new Document("_id", id).append("nome", "Persistido")
+                .append("descricao", "D").append("preco", new Decimal128(new BigDecimal("3.00")))
+                .append("categoria", "C").append("marca", "M").append("estoque", 2)
+                .append("quantidadeVendida", 0L).append("criadoEm", Date.from(Instant.now()));
+        when(repository.listarTodos()).thenReturn(java.util.List.of(persisted));
+        ProdutoService carregado = new ProdutoService(repository);
+
+        Produto found = carregado.buscarPorId(id);
+
+        assertEquals("Persistido", found.getNome());
+        assertEquals(java.util.List.of(id), carregado.listarTodos().stream().map(Produto::getId).toList());
+        verify(repository, never()).buscarPorId(id);
+    }
+
+    @Test
+    void consultaDeCategoriaEDisponibilidadeVaiAoRepositorioMongo() {
+        when(repository.listar("Livros", true)).thenReturn(java.util.List.of(
+                new Document("_id", "018f0000-0000-7000-8000-000000000016")
+                        .append("nome", "Livro").append("preco", new Decimal128(new BigDecimal("8.00")))
+                        .append("categoria", "Livros").append("marca", "M").append("estoque", 4)));
+        assertEquals("Livro", service.listar("Livros", true).getFirst().getNome());
+        verify(repository).listar("Livros", true);
     }
 
     private Produto product(String name, int stock) {

@@ -3,11 +3,9 @@ package com.amazoff.amazoff_backend.service;
 import com.amazoff.amazoff_backend.exception.RegraNegocioException;
 import com.amazoff.amazoff_backend.model.Review;
 import com.amazoff.amazoff_backend.repository.AvaliacaoRepository;
-import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-@Service
 public class AvaliacaoService {
     private final AvaliacaoRepository repository;
     private final ProdutoService produtos;
@@ -32,5 +30,9 @@ public class AvaliacaoService {
     public List<Review> listarPorProduto(String produtoId) {
         produtos.buscarPorId(produtoId);
         return repository.listarPorProduto(produtoId);
+    }
+
+    public java.util.OptionalDouble calcularMediaPorProduto(String produtoId) {
+        return listarPorProduto(produtoId).stream().mapToDouble(Review::getNota).average();
     }
 }
